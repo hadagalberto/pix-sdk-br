@@ -19,9 +19,9 @@ Open source, MIT, "Hadagalberto Junior". NOT a toy: no stubs, no TODO, no placeh
 
 ## Stack
 
-TypeScript 5 strict, ESM + CJS (tsup), Node ≥ 20 (uses `undici` for mTLS dispatcher; core HTTP layer pluggable so it can run on Bun/Deno with an adapter).
+TypeScript 5 strict, ESM + CJS (tsup), Node ≥ 22 (raised from 20 in the 2026-12 round, after Node 20 end-of-life; uses `undici` for mTLS dispatcher; core HTTP layer pluggable so it can run on Bun/Deno with an adapter).
 Runtime deps kept minimal (undici; zod optional? — prefer hand-written validators generated from the spec, no zod). Vitest (coverage ≥ 90% lines),
-ESLint strict + Prettier, GitHub Actions CI (node 20/22/24, ubuntu+windows). README.md (English) + README.pt-BR.md, CHANGELOG, CONTRIBUTING, LICENSE. DO NOT publish.
+ESLint strict + Prettier, GitHub Actions CI (node 22/24/26 on ubuntu+windows plus node 24 on macOS since 2026-12; originally 20/22/24). README.md (English) + README.pt-BR.md, CHANGELOG, CONTRIBUTING, LICENSE. DO NOT publish.
 
 ## Features
 

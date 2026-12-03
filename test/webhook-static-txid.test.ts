@@ -8,8 +8,10 @@
  * (26..35) rejected every static-QR payment.
  */
 
+import { createServer } from "node:http";
 import { describe, expect, it } from "vitest";
 import { handleWebhookRequest } from "../src/webhooks/http.js";
+import { createNodeWebhookHandler } from "../src/webhooks/node.js";
 import { parseWebhook } from "../src/webhooks/parse.js";
 
 function body(txid: string): string {
@@ -56,5 +58,28 @@ describe("parseWebhook accepts static-QR txids (item 5)", () => {
     });
     expect(outcome.status).toBe(200);
     expect(seen).toHaveLength(1);
+  });
+
+  it("the Node adapter answers 200 to a real POST with a 9-character txid", async () => {
+    const seen: unknown[] = [];
+    const server = createServer(
+      createNodeWebhookHandler({ onWebhook: (result) => void seen.push(result) }),
+    );
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    try {
+      const address = server.address();
+      if (address === null || typeof address === "string") throw new Error("no server address");
+      const response = await fetch(`http://127.0.0.1:${String(address.port)}/pix`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: body("abc123XYZ"),
+      });
+      expect(response.status).toBe(200);
+      expect(seen).toHaveLength(1);
+    } finally {
+      await new Promise<void>((resolve, reject) =>
+        server.close((error) => (error === undefined ? resolve() : reject(error))),
+      );
+    }
   });
 });

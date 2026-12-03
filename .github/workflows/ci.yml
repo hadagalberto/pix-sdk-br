@@ -115,6 +115,22 @@ jobs:
       - name: publint
         run: npx publint --strict
 
+      - name: Browser bundle of the built pix-sdk-br/brcode
+        # Resolves the package's own exports to dist/, unlike the unit test,
+        # which bundles the source entry.
+        run: |
+          node --input-type=module -e '
+          import { build } from "esbuild";
+          const result = await build({
+            stdin: { contents: "import { createStaticBrCode, createDynamicBrCode } from \"pix-sdk-br/brcode\"; globalThis.o = [createStaticBrCode, createDynamicBrCode];", resolveDir: process.cwd(), loader: "js" },
+            bundle: true, minify: true, platform: "browser", format: "esm", write: false, metafile: true,
+          });
+          const size = result.outputFiles[0].contents.byteLength;
+          const inputs = Object.keys(result.metafile.inputs);
+          console.log(size, "bytes from", inputs.join(", "));
+          if (size >= 8192 || inputs.some((i) => i.includes("undici") || i.startsWith("node:") || !(i.startsWith("dist/") || i === "<stdin>"))) process.exit(1);
+          '
+
   fresh-clone:
     # IMPROVEMENTS-2026-12 item 12: a fresh clone must pass `npm test` with no
     # separate spec:fetch step (the pretest hook fetches the pinned spec).
