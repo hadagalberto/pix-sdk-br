@@ -24,13 +24,16 @@ const EXPECTED: Readonly<
     Readonly<Record<PspEnvironment, { readonly baseUrl: string; readonly tokenUrl: string }>>
   >
 > = {
+  // CORRECTED for IMPROVEMENTS-2026-12 item 3: the Efí API paths are
+  // /v2/cob, /v2/cob/:txid (https://dev.efipay.com.br/docs/api-pix/cobrancas-imediatas),
+  // so the base URL carries /v2. The old values sent every call to /cob.
   efi: {
     sandbox: {
-      baseUrl: "https://pix-h.api.efipay.com.br",
+      baseUrl: "https://pix-h.api.efipay.com.br/v2",
       tokenUrl: "https://pix-h.api.efipay.com.br/oauth/token",
     },
     production: {
-      baseUrl: "https://pix.api.efipay.com.br",
+      baseUrl: "https://pix.api.efipay.com.br/v2",
       tokenUrl: "https://pix.api.efipay.com.br/oauth/token",
     },
   },
@@ -75,7 +78,8 @@ describe("PSP preset catalogue", () => {
     for (const preset of listPspPresets()) {
       expect(preset.sources.length).toBeGreaterThan(0);
       expect(preset.verifiedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-      expect(preset.verifiedOn).toBe("2026-11-20");
+      // CORRECTED for item 3: Efí was re-verified on 2026-12-03.
+      expect(preset.verifiedOn).toBe({ efi: "2026-12-03", inter: "2026-11-20" }[preset.id]);
       expect(preset.name.length).toBeGreaterThan(0);
       for (const source of preset.sources) {
         expect(source.startsWith("https://")).toBe(true);

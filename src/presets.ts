@@ -43,31 +43,39 @@ export interface PspPreset {
 }
 
 /**
- * Efí (formerly Gerencianet) — verified 2026-11-20.
+ * Efí (formerly Gerencianet) — verified 2026-12-03.
  *
- * Official source: https://dev.efipay.com.br/docs/api-pix/credenciais/
+ * Official sources:
+ * - https://dev.efipay.com.br/docs/api-pix/credenciais/
  *   "Rotas base" table:
  *     Produção    https://pix.api.efipay.com.br
  *     Homologação https://pix-h.api.efipay.com.br
  *   "Obter Autorização — POST /oauth/token" documents the token endpoint on
- *   both hosts; the Node/Go/curl examples use `${baseUrl}/oauth/token` for
- *   production and `https://pix-h.api.efipay.com.br/oauth/token` for sandbox.
- *   The same page lists the scopes below and requires a PFX/PEM client cert on
- *   *every* request, including token acquisition.
+ *   the bare host of both environments. The same page lists the scopes below
+ *   and requires a PFX/PEM client cert on *every* request, including token
+ *   acquisition.
+ * - https://dev.efipay.com.br/docs/api-pix/cobrancas-imediatas
+ *   gives the operation paths as `PUT /v2/cob/:txid`, `POST /v2/cob` and
+ *   `GET /v2/cob/:txid`. The SDK appends the spec paths (`/cob`, ...) to
+ *   `baseUrl`, so the Pix API base URL is the host plus `/v2`, while the
+ *   token URL stays at `/oauth/token` on the bare host.
  */
 const efi: PspPreset = {
   id: "efi",
   name: "Efí",
   sandbox: {
-    baseUrl: "https://pix-h.api.efipay.com.br",
+    baseUrl: "https://pix-h.api.efipay.com.br/v2",
     tokenUrl: "https://pix-h.api.efipay.com.br/oauth/token",
   },
   production: {
-    baseUrl: "https://pix.api.efipay.com.br",
+    baseUrl: "https://pix.api.efipay.com.br/v2",
     tokenUrl: "https://pix.api.efipay.com.br/oauth/token",
   },
-  sources: ["https://dev.efipay.com.br/docs/api-pix/credenciais/"],
-  verifiedOn: "2026-11-20",
+  sources: [
+    "https://dev.efipay.com.br/docs/api-pix/credenciais/",
+    "https://dev.efipay.com.br/docs/api-pix/cobrancas-imediatas",
+  ],
+  verifiedOn: "2026-12-03",
   defaultScopes: [
     "cob.read",
     "cob.write",
