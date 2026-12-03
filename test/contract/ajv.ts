@@ -7,6 +7,7 @@
 
 import { Ajv, type ValidateFunction } from "ajv";
 import * as formats from "ajv-formats";
+import { addBcbUriFormat } from "./bcb-uri-format.js";
 
 // ajv-formats v3 is CJS: under NodeNext its callable module.exports is exposed
 // through the namespace's `default` property.
@@ -44,6 +45,7 @@ export function createContractValidators(
     validateFormats: true,
   });
   addFormats(ajv);
+  addBcbUriFormat(ajv);
   // The documented erratum `location-path-id-int64` marks the textual /loc/{id}
   // and /locrec/{id} path params with `format: int64`. ajv-formats has no such
   // format, so register an INDEPENDENT checker here (hand-written bounds and

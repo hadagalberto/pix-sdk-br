@@ -20,6 +20,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { Ajv, type ValidateFunction } from "ajv";
 import * as formats from "ajv-formats";
+import { addBcbUriFormat } from "../contract/bcb-uri-format.js";
 import { parse } from "yaml";
 
 const addFormats = formats.default as unknown as (ajv: Ajv) => void;
@@ -83,6 +84,7 @@ export function loadIndependentSpec(): IndependentSpec {
   rewriteRefs(schemas);
   const ajv = new Ajv({ allErrors: true, strict: false, coerceTypes: true, allowUnionTypes: true });
   addFormats(ajv);
+  addBcbUriFormat(ajv);
   ajv.addSchema({ $id: SCHEMA_ID, type: "object", definitions: schemas });
 
   const validators = new Map<string, ValidateFunction>();

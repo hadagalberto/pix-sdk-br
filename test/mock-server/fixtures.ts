@@ -22,11 +22,11 @@ export const RESPONSE_FIXTURES: Readonly<Record<string, FixtureDocument>> = {
     revisao: 0,
     loc: {
       id: 789,
-      location: "https://pix.example.com/payload/token",
+      location: "pix.example.com/qr/v2/9d36b84fc70b478fb95c12729b90ca25",
       tipoCob: "cob",
       criacao: "2026-01-01T00:00:00Z",
     },
-    location: "https://pix.example.com/payload/token",
+    location: "pix.example.com/qr/v2/9d36b84fc70b478fb95c12729b90ca25",
     status: "ATIVA",
     devedor: {
       cnpj: "12345678000195",
@@ -76,11 +76,11 @@ export const RESPONSE_FIXTURES: Readonly<Record<string, FixtureDocument>> = {
     revisao: 0,
     loc: {
       id: 789,
-      location: "https://pix.example.com/payload/token",
+      location: "pix.example.com/qr/v2/9d36b84fc70b478fb95c12729b90ca25",
       tipoCob: "cob",
       criacao: "2026-01-01T00:00:00Z",
     },
-    location: "https://pix.example.com/payload/token",
+    location: "pix.example.com/qr/v2/9d36b84fc70b478fb95c12729b90ca25",
     status: "ATIVA",
     devedor: {
       cnpj: "12345678000195",
@@ -142,11 +142,11 @@ export const RESPONSE_FIXTURES: Readonly<Record<string, FixtureDocument>> = {
         revisao: 0,
         loc: {
           id: 789,
-          location: "https://pix.example.com/payload/token",
+          location: "pix.example.com/qr/v2/9d36b84fc70b478fb95c12729b90ca25",
           tipoCob: "cob",
           criacao: "2026-01-01T00:00:00Z",
         },
-        location: "https://pix.example.com/payload/token",
+        location: "pix.example.com/qr/v2/9d36b84fc70b478fb95c12729b90ca25",
         status: "ATIVA",
         devedor: {
           cnpj: "12345678000195",
@@ -196,11 +196,11 @@ export const RESPONSE_FIXTURES: Readonly<Record<string, FixtureDocument>> = {
         revisao: 1,
         loc: {
           id: 567,
-          location: "https://pix.example.com/payload/token",
+          location: "pix.example.com/qr/v2/9d36b84fc70b478fb95c12729b90ca25",
           tipoCob: "cob",
           criacao: "2026-01-01T00:00:00Z",
         },
-        location: "https://pix.example.com/payload/token",
+        location: "pix.example.com/qr/v2/9d36b84fc70b478fb95c12729b90ca25",
         status: "CONCLUIDA",
         devedor: {
           cnpj: "12345678000195",
@@ -242,11 +242,11 @@ export const RESPONSE_FIXTURES: Readonly<Record<string, FixtureDocument>> = {
         revisao: 0,
         loc: {
           id: 1004,
-          location: "https://pix.example.com/payload/token",
+          location: "pix.example.com/qr/v2/9d36b84fc70b478fb95c12729b90ca25",
           tipoCob: "cob",
           criacao: "2026-01-01T00:00:00Z",
         },
-        location: "https://pix.example.com/payload/token",
+        location: "pix.example.com/qr/v2/9d36b84fc70b478fb95c12729b90ca25",
         status: "ATIVA",
         devedor: {
           cnpj: "12345678000195",
@@ -275,11 +275,11 @@ export const RESPONSE_FIXTURES: Readonly<Record<string, FixtureDocument>> = {
         revisao: 0,
         loc: {
           id: 1004,
-          location: "https://pix.example.com/payload/token",
+          location: "pix.example.com/qr/v2/9d36b84fc70b478fb95c12729b90ca25",
           tipoCob: "cob",
           criacao: "2026-01-01T00:00:00Z",
         },
-        location: "https://pix.example.com/payload/token",
+        location: "pix.example.com/qr/v2/9d36b84fc70b478fb95c12729b90ca25",
         status: "ATIVA",
         devedor: {
           cnpj: "12345678000195",
@@ -308,11 +308,11 @@ export const RESPONSE_FIXTURES: Readonly<Record<string, FixtureDocument>> = {
         revisao: 0,
         loc: {
           id: 1004,
-          location: "https://pix.example.com/payload/token",
+          location: "pix.example.com/qr/v2/9d36b84fc70b478fb95c12729b90ca25",
           tipoCob: "cob",
           criacao: "2026-01-01T00:00:00Z",
         },
-        location: "https://pix.example.com/payload/token",
+        location: "pix.example.com/qr/v2/9d36b84fc70b478fb95c12729b90ca25",
         status: "ATIVA",
         devedor: {
           cnpj: "12345678000195",
@@ -344,7 +344,7 @@ export const RESPONSE_FIXTURES: Readonly<Record<string, FixtureDocument>> = {
     revisao: 0,
     loc: {
       id: 789,
-      location: "https://pix.example.com/payload/token",
+      location: "pix.example.com/qr/v2/9d36b84fc70b478fb95c12729b90ca25",
       tipoCob: "cobv",
       criacao: "2026-01-01T00:00:00Z",
     },
@@ -399,7 +399,7 @@ export const RESPONSE_FIXTURES: Readonly<Record<string, FixtureDocument>> = {
     revisao: 0,
     loc: {
       id: 789,
-      location: "https://pix.example.com/payload/token",
+      location: "pix.example.com/qr/v2/9d36b84fc70b478fb95c12729b90ca25",
       tipoCob: "cobv",
       criacao: "2026-01-01T00:00:00Z",
     },
@@ -466,7 +466,7 @@ export const RESPONSE_FIXTURES: Readonly<Record<string, FixtureDocument>> = {
         revisao: 0,
         loc: {
           id: 789,
-          location: "https://pix.example.com/payload/token",
+          location: "pix.example.com/qr/v2/9d36b84fc70b478fb95c12729b90ca25",
           tipoCob: "cobv",
           criacao: "2026-01-01T00:00:00Z",
         },
@@ -616,7 +616,7 @@ export const RESPONSE_FIXTURES: Readonly<Record<string, FixtureDocument>> = {
     loc: [
       {
         id: 12069,
-        location: "https://pix.example.com/payload/token",
+        location: "pix.example.com/qr/v2/9d36b84fc70b478fb95c12729b90ca25",
         criacao: "2023-12-20T12:38:28.774Z",
         idRec: "RR123456782024011510056892226",
       },
@@ -624,12 +624,12 @@ export const RESPONSE_FIXTURES: Readonly<Record<string, FixtureDocument>> = {
   },
   PayloadLocationRecGerada: {
     id: 12069,
-    location: "https://pix.example.com/payload/token",
+    location: "pix.example.com/qr/v2/9d36b84fc70b478fb95c12729b90ca25",
     criacao: "2023-12-20T12:38:28.774Z",
   },
   PayloadLocationRecCompleta: {
     id: 12069,
-    location: "https://pix.example.com/payload/token",
+    location: "pix.example.com/qr/v2/9d36b84fc70b478fb95c12729b90ca25",
     criacao: "2023-12-20T12:38:28.774Z",
     idRec: "RR123456782024011510056892226",
   },
@@ -648,21 +648,21 @@ export const RESPONSE_FIXTURES: Readonly<Record<string, FixtureDocument>> = {
       {
         id: 7716,
         txid: "fda9460fe04e4f129b72863ae57ee22f",
-        location: "https://pix.example.com/payload/token",
+        location: "pix.example.com/qr/v2/9d36b84fc70b478fb95c12729b90ca25",
         tipoCob: "cobv",
         criacao: "2020-03-11T21:19:51.013Z",
       },
       {
         id: 856,
         txid: "31e08604f9ce459bb59672332af8d672",
-        location: "https://pix.example.com/payload/token",
+        location: "pix.example.com/qr/v2/9d36b84fc70b478fb95c12729b90ca25",
         tipoCob: "cobv",
         criacao: "2020-02-10T19:22:52.013Z",
       },
       {
         id: 2316,
         txid: "eb9d87f36fca4c92b7d5ec48e2ee3853",
-        location: "https://pix.example.com/payload/token",
+        location: "pix.example.com/qr/v2/9d36b84fc70b478fb95c12729b90ca25",
         tipoCob: "cob",
         criacao: "2020-05-31T19:39:54.013Z",
       },
@@ -670,14 +670,14 @@ export const RESPONSE_FIXTURES: Readonly<Record<string, FixtureDocument>> = {
   },
   PayloadLocation: {
     id: 7716,
-    location: "https://pix.example.com/payload/token",
+    location: "pix.example.com/qr/v2/9d36b84fc70b478fb95c12729b90ca25",
     tipoCob: "cob",
     criacao: "2020-03-11T21:19:51.013Z",
   },
   PayloadLocationCompleta: {
     id: 7716,
     txid: "fda9460fe04e4f129b72863ae57ee22f",
-    location: "https://pix.example.com/payload/token",
+    location: "pix.example.com/qr/v2/9d36b84fc70b478fb95c12729b90ca25",
     tipoCob: "cobv",
     criacao: "2020-03-11T21:19:51.013Z",
   },
@@ -968,7 +968,7 @@ export const RESPONSE_FIXTURES: Readonly<Record<string, FixtureDocument>> = {
     loc: {
       criacao: "2023-12-19T12:28:05.230Z",
       id: 5100,
-      location: "https://pix.example.com/payload/token",
+      location: "pix.example.com/qr/v2/9d36b84fc70b478fb95c12729b90ca25",
       idRec: "RN1234567820240115abcdefghijk",
     },
     pagador: {
@@ -1025,7 +1025,7 @@ export const RESPONSE_FIXTURES: Readonly<Record<string, FixtureDocument>> = {
     loc: {
       criacao: "2023-12-10T07:10:05.115Z",
       id: 108,
-      location: "https://pix.example.com/payload/token",
+      location: "pix.example.com/qr/v2/9d36b84fc70b478fb95c12729b90ca25",
       idRec: "RN1234567820240115abcdefghijk",
     },
     ativacao: {
@@ -1078,7 +1078,7 @@ export const RESPONSE_FIXTURES: Readonly<Record<string, FixtureDocument>> = {
         loc: {
           criacao: "2023-12-19T12:28:05.230Z",
           id: 5100,
-          location: "https://pix.example.com/payload/token",
+          location: "pix.example.com/qr/v2/9d36b84fc70b478fb95c12729b90ca25",
           idRec: "RN1234567820240115abcdefghijk",
         },
         pagador: {
