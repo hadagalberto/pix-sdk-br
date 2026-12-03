@@ -43,6 +43,11 @@ const { PixClient } = require("pix-sdk-br");
 `express` e `fastify` são **peers opcionais** — instale apenas se usar o adapter de webhook
 correspondente (`npm i express` ou `npm i fastify`). A única dependência de runtime é `undici`.
 
+Para gerar ou ler BR Codes no navegador, em edge runtimes ou no React Native, importe de
+`pix-sdk-br/brcode`. Essa entrada não tem imports do Node.js e não carrega o cliente HTTP (cerca de
+6 KB minificado para os dois geradores). O pacote é marcado `"sideEffects": false` e traz declarações
+de tipo separadas para `import` e `require`.
+
 ---
 
 ## O que já existe

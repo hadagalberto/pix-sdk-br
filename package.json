@@ -34,30 +34,77 @@
   },
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
-  "types": "./dist/index.d.ts",
+  "types": "./dist/index.d.cts",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js",
-      "require": "./dist/index.cjs"
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./brcode": {
+      "import": {
+        "types": "./dist/brcode.d.ts",
+        "default": "./dist/brcode.js"
+      },
+      "require": {
+        "types": "./dist/brcode.d.cts",
+        "default": "./dist/brcode.cjs"
+      }
     },
     "./webhooks/node": {
-      "types": "./dist/webhooks/node.d.ts",
-      "import": "./dist/webhooks/node.js",
-      "require": "./dist/webhooks/node.cjs"
+      "import": {
+        "types": "./dist/webhooks/node.d.ts",
+        "default": "./dist/webhooks/node.js"
+      },
+      "require": {
+        "types": "./dist/webhooks/node.d.cts",
+        "default": "./dist/webhooks/node.cjs"
+      }
     },
     "./webhooks/express": {
-      "types": "./dist/webhooks/express.d.ts",
-      "import": "./dist/webhooks/express.js",
-      "require": "./dist/webhooks/express.cjs"
+      "import": {
+        "types": "./dist/webhooks/express.d.ts",
+        "default": "./dist/webhooks/express.js"
+      },
+      "require": {
+        "types": "./dist/webhooks/express.d.cts",
+        "default": "./dist/webhooks/express.cjs"
+      }
     },
     "./webhooks/fastify": {
-      "types": "./dist/webhooks/fastify.d.ts",
-      "import": "./dist/webhooks/fastify.js",
-      "require": "./dist/webhooks/fastify.cjs"
+      "import": {
+        "types": "./dist/webhooks/fastify.d.ts",
+        "default": "./dist/webhooks/fastify.js"
+      },
+      "require": {
+        "types": "./dist/webhooks/fastify.d.cts",
+        "default": "./dist/webhooks/fastify.cjs"
+      }
     },
     "./package.json": "./package.json"
   },
+  "typesVersions": {
+    "*": {
+      "brcode": [
+        "./dist/brcode.d.cts"
+      ],
+      "webhooks/node": [
+        "./dist/webhooks/node.d.cts"
+      ],
+      "webhooks/express": [
+        "./dist/webhooks/express.d.cts"
+      ],
+      "webhooks/fastify": [
+        "./dist/webhooks/fastify.d.cts"
+      ]
+    }
+  },
+  "sideEffects": false,
   "files": [
     "dist",
     "README.md",
@@ -83,12 +130,14 @@
     "ci:all": "npm run spec:fetch && npm run format:check && npm run lint && npm run typecheck && npm run typecheck:examples && npm run build && npm run test:coverage"
   },
   "devDependencies": {
+    "@arethetypeswrong/cli": "0.18.5",
     "@eslint/js": "^9.20.0",
     "@types/node": "^20.17.0",
     "@types/node-forge": "^1.3.14",
     "@vitest/coverage-v8": "^4.1.12",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
+    "esbuild": "0.27.2",
     "eslint": "^9.20.0",
     "eslint-config-prettier": "^10.0.0",
     "fast-check": "4.11.0",
@@ -96,6 +145,7 @@
     "node-forge": "^1.4.3",
     "pix-utils": "2.8.2",
     "prettier": "^3.5.0",
+    "publint": "0.3.25",
     "tsup": "^8.3.6",
     "tsx": "^4.19.0",
     "typescript": "^5.8.0",

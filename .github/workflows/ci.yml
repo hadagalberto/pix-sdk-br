@@ -83,3 +83,28 @@ jobs:
           test -f node_modules/pix-sdk-br/dist/index.js
           node -e "import('pix-sdk-br').then(m=>{if(typeof m.PixClient!=='function')process.exit(1)})"
           node -e "if(typeof require('pix-sdk-br').PixClient!=='function')process.exit(1)"
+
+  package-checks:
+    # IMPROVEMENTS-2026-12 item 9: types resolve for CJS and ESM consumers,
+    # and package.json passes publint's strict mode.
+    name: package checks (attw + publint)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies (prepare builds dist/)
+        run: npm ci
+
+      - name: Pack
+        run: npm pack
+
+      - name: Are the types wrong?
+        run: npx attw --pack .
+
+      - name: publint
+        run: npx publint --strict

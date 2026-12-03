@@ -44,6 +44,11 @@ const { PixClient } = require("pix-sdk-br");
 `express` and `fastify` are **optional peers** — install one only if you use the matching webhook
 adapter (`npm i express` or `npm i fastify`). Runtime dependencies are limited to `undici`.
 
+To build or read BR Codes in a browser, an edge runtime or React Native, import from
+`pix-sdk-br/brcode`. That entry has no Node.js imports and does not load the HTTP client (about 6 KB
+minified for the two builders). The package is marked `"sideEffects": false` and ships separate
+type declarations for `import` and `require`.
+
 ---
 
 ## What is in the box today
