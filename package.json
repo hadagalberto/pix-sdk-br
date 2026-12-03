@@ -7,10 +7,10 @@
   "author": "Hadagalberto Junior",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/hadagalberto-junior/pix-sdk-br.git"
+    "url": "git+https://github.com/hadagalberto/pix-sdk-br.git"
   },
   "bugs": {
-    "url": "https://github.com/hadagalberto-junior/pix-sdk-br/issues"
+    "url": "https://github.com/hadagalberto/pix-sdk-br/issues"
   },
   "keywords": [
     "pix",
@@ -68,6 +68,7 @@
   ],
   "scripts": {
     "build": "tsup",
+    "prepare": "npm run build",
     "spec:fetch": "node scripts/fetch-spec.mjs",
     "generate": "tsx scripts/generate.ts",
     "typecheck": "tsc --noEmit",

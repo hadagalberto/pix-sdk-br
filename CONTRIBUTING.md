@@ -8,7 +8,7 @@ verified against generated artifacts and a local mock — never against a real P
 Requirements: Node.js ≥ 20 and npm.
 
 ```bash
-git clone https://github.com/hadagalberto-junior/pix-sdk-br.git
+git clone https://github.com/hadagalberto/pix-sdk-br.git
 cd pix-sdk-br
 npm install
 npm run spec:fetch       # downloads the pinned spec and verifies its SHA-256

@@ -22,10 +22,17 @@ Node.js **20 or newer** is required. This package is **not published** to npm, s
 the repository or from a local clone:
 
 ```bash
-npm install github:hadagalberto-junior/pix-sdk-br
+npm install github:hadagalberto/pix-sdk-br
 # or, from a checkout of this repository:
 npm install ../pix-sdk-br
 ```
+
+`dist/` is not committed. On a git install npm runs the package's `prepare` script, which builds
+`dist/` from the committed sources (npm installs the build tools for that step only). The build does
+not need the OpenAPI spec. Recent npm versions list this `prepare` step under `npm install-scripts`;
+if your configuration blocks install scripts, approve it with `npm install-scripts approve pix-sdk-br`
+or install from a local clone after running `npm run build` there. Once the package is published to
+npm, `npm install pix-sdk-br` will work too.
 
 The SDK is ESM + CJS with bundled type declarations:
 

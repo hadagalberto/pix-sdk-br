@@ -54,3 +54,32 @@ jobs:
 
       - name: Test with coverage
         run: npm run test:coverage
+
+  install-from-git:
+    # IMPROVEMENTS-2026-12 item 6: the documented git install must yield a
+    # package with dist/ (built by the `prepare` script) that ESM and CJS
+    # consumers can load.
+    name: install from git (node 22 on ubuntu)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Pack (runs prepare)
+        run: |
+          npm ci
+          npm pack --dry-run
+
+      - name: Install from git into an empty project
+        shell: bash
+        run: |
+          consumer="$(mktemp -d)"
+          cd "$consumer"
+          npm init -y > /dev/null
+          npm i "git+file://$GITHUB_WORKSPACE"
+          test -f node_modules/pix-sdk-br/dist/index.js
+          node -e "import('pix-sdk-br').then(m=>{if(typeof m.PixClient!=='function')process.exit(1)})"
+          node -e "if(typeof require('pix-sdk-br').PixClient!=='function')process.exit(1)"

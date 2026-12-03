@@ -20,10 +20,18 @@ mTLS. Este projeto é **um SDK para todos eles**, gerado diretamente da especifi
 repositório ou por um clone local:
 
 ```bash
-npm install github:hadagalberto-junior/pix-sdk-br
+npm install github:hadagalberto/pix-sdk-br
 # ou, a partir de um clone deste repositório:
 npm install ../pix-sdk-br
 ```
+
+`dist/` não é versionado. Na instalação via git, o npm roda o script `prepare` do pacote, que gera
+`dist/` a partir dos fontes versionados (o npm instala as ferramentas de build só para essa etapa). O
+build não precisa da spec OpenAPI. Versões recentes do npm listam esse `prepare` em
+`npm install-scripts`; se a sua configuração bloqueia scripts de instalação, aprove com
+`npm install-scripts approve pix-sdk-br` ou instale a partir de um clone local depois de rodar
+`npm run build` nele. Quando o pacote for publicado no npm, `npm install pix-sdk-br`
+também funcionará.
 
 O SDK é ESM + CJS e inclui declarações de tipo:
 
