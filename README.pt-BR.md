@@ -124,7 +124,10 @@ try {
 ```
 
 `certificate` também aceita `{ cert, key, ca? }` em PEM. Passe `fetch` (e opcionalmente um
-`dispatcher` undici) para ambientes como Bun/Deno. Todo método aceita `{ signal, timeoutMs }`.
+`dispatcher` undici) para ambientes como Bun/Deno. O SDK chama um `fetch` injetado com
+`redirect: "manual"` e nunca segue um 3xx (chamadas de API, OAuth e location, como o transporte
+undici padrão); repasse esse campo ao `fetch` da plataforma. Todo método aceita
+`{ signal, timeoutMs }`.
 
 ### Presets de PSP
 
@@ -290,7 +293,8 @@ certificados não confiáveis/vencidos, hostname divergente e payloads malformad
 O cabeçalho `x5u`/`jku` é controlado pelo atacante. A verificação **exige `https:`** e só busca
 chaves em hosts declarados confiáveis pelo chamador: o host de `locationUrl`, `expectedHostname` ou
 uma lista explícita `allowedKeyHosts`. Sem nenhuma âncora, falha fechada
-(`KEY_URL_HOST_MISMATCH`). Redirecionamentos são recusados, documentos têm limite de tamanho
+(`KEY_URL_HOST_MISMATCH`). Redirecionamentos são recusados (`redirect: "error"`, repassado também a
+um `keyFetch` injetado, mais checagem de 3xx e do host final), documentos têm limite de tamanho
 (`maxKeyBytes`, 1 MiB) e timeout (`timeoutMs`, 10 s). A opção **apenas para testes**
 `insecureAllowHttpKeyUrlForTesting: true` libera `http:` em fixtures locais — nunca em produção.
 
@@ -303,14 +307,18 @@ o host é entrada não confiável. O SDK:
   rejeitado com `LOCATION_URL_HOST_MISMATCH` antes de qualquer I/O de rede;
 - busca locations por um transporte **separado**: o certificado mTLS do recebedor nunca é
   apresentado, `certificate.ca` e `rejectUnauthorized: false` não são herdados e redirecionamentos
-  são recusados. O servidor é verificado pelo repositório de CAs do sistema ou por
+  nunca são seguidos: um `fetch` injetado recebe `redirect: "manual"` e qualquer 3xx falha com
+  `LOCATION_FETCH_FAILED` antes de o destino do `Location` ser contatado. O servidor é verificado
+  pelo repositório de CAs do sistema ou por
   `payloadLocation.ca`, se informado;
 - limita a resposta a `maxPayloadBytes` (padrão 64 KiB; padrão do cliente em
   `payloadLocation.maxBytes`) e aborta corpos maiores com `LOCATION_FETCH_FAILED`.
 
 Se você injetar um `fetch` próprio, ele também é usado para locations, mas sem o dispatcher da API.
 Garanta que o adaptador não anexe um certificado de cliente por conta própria, ou passe
-`payloadLocation.fetch`.
+`payloadLocation.fetch`. O adaptador também precisa respeitar `init.redirect` (o `fetch` global e o
+`undici.fetch` respeitam quando você repassa o `init`): um adaptador que segue redirecionamentos por
+conta própria envia a requisição ao destino antes que o SDK possa recusá-la.
 
 ---
 

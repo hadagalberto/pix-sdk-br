@@ -143,8 +143,10 @@ try {
 ```
 
 `certificate` also accepts `{ cert, key, ca? }` PEM material. Pass `fetch` (and an optional
-undici `dispatcher`) to run the client on Bun/Deno or to supply your own transport. Every resource
-method accepts `{ signal, timeoutMs }` for per-call cancellation.
+undici `dispatcher`) to run the client on Bun/Deno or to supply your own transport. The SDK calls
+an injected `fetch` with `redirect: "manual"` and never follows a 3xx (API, OAuth and location
+calls alike, as the built-in undici transport does); forward that field to the platform `fetch`.
+Every resource method accepts `{ signal, timeoutMs }` for per-call cancellation.
 
 ### PSP presets
 
@@ -381,7 +383,8 @@ The `x5u`/`jku` header is attacker-controlled (it travels with the signed payloa
 therefore **requires `https:`** and only fetches keys from a host the caller has declared
 trustworthy: the host of `locationUrl`, an entry in `expectedHostname`, or an explicit
 `allowedKeyHosts` allowlist. With no anchor configured it fails closed (`KEY_URL_HOST_MISMATCH`).
-Redirects are refused (`redirect: "error"` plus a final-URL host check), documents are capped
+Redirects are refused (`redirect: "error"`, also passed to an injected `keyFetch`, plus a 3xx and
+final-URL host check), documents are capped
 (`maxKeyBytes`, default 1 MiB) and fetched with a timeout (`timeoutMs`, default 10 s).
 
 `insecureAllowHttpKeyUrlForTesting: true` is the **test-only** escape hatch for plain `http:` key
@@ -397,8 +400,9 @@ QR Code, so its host is untrusted input. The SDK therefore:
   is rejected with `LOCATION_URL_HOST_MISMATCH` before any network I/O;
 - fetches locations through a **separate** transport: the merchant's mTLS client certificate is
   never presented, `certificate.ca` and `rejectUnauthorized: false` are not inherited, and
-  redirects are refused. Location hosts are verified against the system trust store, or against
-  `payloadLocation.ca` if you set it;
+  redirects are never followed: an injected `fetch` is called with `redirect: "manual"`, and any 3xx
+  fails with `LOCATION_FETCH_FAILED` before the `Location` target is contacted. Location hosts are
+  verified against the system trust store, or against `payloadLocation.ca` if you set it;
 - caps the response at `maxPayloadBytes` (default 64 KiB; client default via
   `payloadLocation.maxBytes`) and aborts larger bodies with `LOCATION_FETCH_FAILED`.
 
@@ -415,7 +419,9 @@ await client.payload.fetchVerified("qrcodes.psp.example/v2/cobv/abc", {
 
 If you inject a custom `fetch`, it is also used for locations, but without the API dispatcher. Make
 sure your adapter does not attach a client certificate by itself, or pass a separate
-`payloadLocation.fetch`.
+`payloadLocation.fetch`. Your adapter must also honour `init.redirect` (the global `fetch` and
+`undici.fetch` do when you pass `init` through): an adapter that follows redirects on its own sends
+the request to the redirect target before the SDK can refuse it.
 
 ## Error handling
 

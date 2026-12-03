@@ -16,6 +16,15 @@ Improvement round of 2026-12-03. Item numbers refer to `docs/IMPROVEMENTS-2026-1
   in `allowedLocationHosts` are contacted; others fail with `LOCATION_URL_HOST_MISMATCH` before any
   I/O. Responses are capped at 64 KiB by default (`maxPayloadBytes`, `payloadLocation.maxBytes`).
   New client option `payloadLocation: { ca?, fetch?, maxBytes? }`. (item 4)
+- An injected `fetch` (client-wide or `payloadLocation.fetch`) is now called with
+  `redirect: "manual"`, and an injected JWS `keyFetch` with `redirect: "error"`. Before, the WHATWG
+  default (`follow`) applied, so a location host could 302 the SDK to another host (or another port
+  on the same host) and the request was sent before the final-URL host check ran; the README claim
+  "never follows redirects" held only for the built-in transport. A 3xx from a location now fails
+  with `LOCATION_FETCH_FAILED` and from a key URL with `KEY_URL_REDIRECT`. API and OAuth calls
+  through an injected `fetch` no longer follow redirects either (a 3xx is a `PixApiError` /
+  `PixAuthError`), which matches the built-in undici transport and keeps the bearer token, client
+  credentials and mTLS dispatcher away from redirect targets. (follow-up review, finding R1)
 - Dev-dependency advisories fixed: `cross-spawn` 7.1.2 (critical) and `node-forge` 1.4.4 (low). CI
   runs `npm audit --audit-level=high`. (item 11)
 

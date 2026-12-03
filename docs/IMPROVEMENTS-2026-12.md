@@ -42,6 +42,24 @@ Security came first (item 4), then the P1 items, then P2 and P3 in plan order.
   spec is present. Calling `npx vitest` directly bypasses the hook (documented in
   `CONTRIBUTING.md`).
 
+## Follow-up review
+
+An independent review of this round found one more defect, fixed afterwards.
+
+| Finding                                                                                                                               | Status | Tests                                                                                                                                                                                                                                     |
+| ------------------------------------------------------------------------------------------------------------------------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R1 (low, security): "location fetches never follow redirects" was false with an injected `fetch`; the redirect target got the request | DONE   | `test/no-redirect.test.ts` (two real HTTP servers; the origin 302/307s to the target on the same host, another port; the target must log no request for location, API, OAuth and `keyFetch` calls with built-in, global and undici fetch) |
+
+- **R1.** Item 4 above was marked DONE, but its "redirects are refused" claim held only for the
+  built-in undici transport. An injected `fetch` followed the redirect, and the final-URL check in
+  `client.payload.get` compared hostnames only, so a same-host, other-port redirect even returned
+  the target's body. Now `sendRequest` calls every injected `fetch` with `redirect: "manual"`,
+  `client.payload.get` rejects any 3xx (and the status 0 of a browser `opaqueredirect`), and
+  `keyFetch` receives `redirect: "error"`. API and OAuth calls were checked too: they followed
+  redirects through an injected `fetch` (a 307 from the token endpoint re-posted the client
+  credentials), so they get the same treatment. An adapter that ignores `init.redirect` and follows
+  on its own still bypasses this; the README and the `HttpFetchInit` docs say so.
+
 ## Existing tests that were corrected
 
 Each correction carries a comment that names the item.
