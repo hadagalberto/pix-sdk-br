@@ -175,7 +175,9 @@ describe("final audit — cross-platform CI checklist", () => {
   it("the CI matrix runs every gate on Linux and Windows", () => {
     const workflow = read(".github/workflows/ci.yml");
     for (const os of ["ubuntu-latest", "windows-latest"]) expect(workflow).toContain(os);
-    expect(workflow).toContain("node: [20, 22, 24]");
+    // IMPROVEMENTS-2026-12 item 11: Node 20 reached end-of-life in April 2026, so
+    // the matrix moved from [20, 22, 24] to [22, 24, 26] (plus Node 24 on macOS).
+    expect(workflow).toContain("node: [22, 24, 26]");
     for (const step of [
       "npm ci",
       "npm run spec:fetch",

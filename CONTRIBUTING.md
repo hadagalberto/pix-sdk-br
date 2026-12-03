@@ -5,7 +5,7 @@ verified against generated artifacts and a local mock — never against a real P
 
 ## Setup
 
-Requirements: Node.js ≥ 20 and npm.
+Requirements: Node.js ≥ 22 and npm.
 
 ```bash
 git clone https://github.com/hadagalberto/pix-sdk-br.git
@@ -17,7 +17,8 @@ npm run generate         # regenerates src/generated (fails loudly on spec drift
 
 ## Before opening a pull request
 
-Run the full local gate; CI runs the same steps on Node 20/22/24 across Ubuntu and Windows:
+Run the full local gate; CI runs the same steps on Node 22/24/26 across Ubuntu and Windows,
+plus Node 24 on macOS:
 
 ```bash
 npm run format           # prettier
@@ -76,8 +77,8 @@ and defining the client). Use relative imports from `../src/index.js` so type-ch
 ## Commits
 
 Use [Conventional Commits](https://www.conventionalcommits.org/): `feat:`, `fix:`, `docs:`, `test:`,
-`chore:`, `refactor:`, etc. Keep each milestone's work atomic and commit locally — the project does
-not publish or push from automation.
+`chore:`, `refactor:`, etc. Keep each change atomic. No workflow publishes the package: CI only
+verifies.
 
 ## Code of conduct
 

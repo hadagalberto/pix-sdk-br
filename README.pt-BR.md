@@ -8,15 +8,15 @@ Todo PSP brasileiro que implementa a API Pix padrão — Efí, Inter, Sicoob, Ba
 Santander, Sicredi, … — expõe o mesmo contrato, diferindo apenas em URL base, detalhes de OAuth e
 mTLS. Este projeto é **um SDK para todos eles**, gerado diretamente da especificação oficial.
 
-> **Status (milestone 5 concluído):** pipeline de spec fixada, geração de código completa, cliente
-> principal, parsing/adapters de webhook, verificação de JWS, geração de BR Code e **presets de PSP
-> com evidência documental** estão prontos. Os exemplos em `examples/` são checados por tipo no CI.
+> **Status:** pipeline de spec fixada, geração de código completa, cliente principal,
+> parsing/adapters de webhook, verificação de JWS, geração e leitura de BR Code e **presets de PSP
+> com evidência documental** estão prontos. O pacote ainda não está publicado no npm. Os exemplos em `examples/` são checados por tipo no CI.
 
 ---
 
 ## Instalação
 
-É necessário **Node.js 20 ou superior**. Este pacote **não é publicado** no npm; instale pelo
+É necessário **Node.js 22 ou superior**. Este pacote **não é publicado** no npm; instale pelo
 repositório ou por um clone local:
 
 ```bash
@@ -61,7 +61,7 @@ de tipo separadas para `import` e `require`.
 | Payload assinado/QR | `src/payload/`                              | `client.payload.fetchVerified(location)` verifica JWS RS256/ES256/PS256 (cadeia, validade e hostname) antes de validar o payload; `createStaticBrCode`/`createDynamicBrCode`/`createCompositeBrCode` geram o "copia e cola" e `parseBrCode` o valida (CRC16/CCITT-FALSE, vetores do manual do BCB cobertos). |
 | Presets de PSP      | `src/presets.ts`                            | Presets apenas para PSPs cujas URLs de produção e sandbox e URL de token foram confirmadas em documentação oficial pública (URLs e data de verificação no código). Atualmente Efí e Inter.                                                                                                                   |
 | Exemplos            | `examples/`                                 | Exemplo de criar cob + BR Code e receptor de webhook com Fastify, checados por tipo no CI (`npm run typecheck:examples`).                                                                                                                                                                                    |
-| Testes              | `test/`                                     | 665+ testes: unidades, provas de cobertura spec↔código, testes de contrato com ajv, vetores válidos/inválidos, presets, integração mTLS/OAuth com mock local. Cobertura ≥ 90% de linhas.                                                                                                                     |
+| Testes              | `test/`                                     | Unidades, provas de cobertura spec↔código, testes de contrato com ajv, vetores válidos/inválidos, presets, integração mTLS/OAuth com mock local. Cobertura ≥ 90% de linhas.                                                                                                                                  |
 
 ---
 
@@ -348,6 +348,28 @@ em 429/5xx/erros de rede, respeitando `Retry-After`, com backoff exponencial e j
 
 ---
 
+## Qual versão da spec está fixada
+
+`spec/spec.lock.json` fixa o commit `3ebbd6a` ("release 2.11.0-rc1") de `bacen/pix-api`.
+**`2.11.0-rc1` é uma release candidate.** A última tag estável do upstream é `2.10.0` (2026-08-19).
+O código em `src/generated/` e toda a suíte de testes têm como alvo `2.11.0-rc1`.
+
+Para gerar a partir da `2.10.0` estável, coloque estes valores em `spec/spec.lock.json` e rode
+`npm run spec:fetch && npm run generate`:
+
+```json
+{
+  "source": "https://raw.githubusercontent.com/bacen/pix-api/3d1b6997a397c745a5bc4c0e53c6abc835fe89db/openapi.yaml",
+  "pinnedCommit": "3d1b6997a397c745a5bc4c0e53c6abc835fe89db",
+  "specVersion": "2.10.0",
+  "sha256": "5c39d711674551c2ce2ced9263724d58237ea84cf9594950a5c479a96e354310"
+}
+```
+
+A geração a partir da `2.10.0` foi conferida uma vez (todas as pré-condições das erratas valem), mas a
+suíte de testes não roda contra ela e alguns testes fixam fatos da `2.11.0-rc1`. Trate como um fork
+seu.
+
 ## A spec, as erratas e os exemplos oficiais inválidos
 
 A spec fixada contém constructos objetivamente quebrados (chaves `required` undeclared, regex com
@@ -386,7 +408,7 @@ test/                      # suíte vitest; cobertura ≥ 90% de linhas
 
 ## Desenvolvimento
 
-Requisitos: Node.js ≥ 20 e npm.
+Requisitos: Node.js ≥ 22 e npm.
 
 ```bash
 npm install

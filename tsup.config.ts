@@ -12,6 +12,6 @@ export default defineConfig({
   dts: true,
   sourcemap: true,
   clean: true,
-  target: "node20",
+  target: "node22",
   outExtension: (context) => ({ js: context.format === "cjs" ? ".cjs" : ".js" }),
 });
