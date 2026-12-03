@@ -182,6 +182,24 @@ describe("erratum preconditions are enforced (drift fails loudly)", () => {
     expect(() => applyErrata(corrected)).toThrow(SpecError);
   });
 
+  it("pix-txid-allof-static-qr fails loudly when the upstream Pix.txid shape changes", async () => {
+    // IMPROVEMENTS-2026-12 item 5: the erratum matches an exact allOf shape at
+    // four known locations; any drift must stop generation, not be skipped.
+    const doc = structuredClone(await loadRawSpec());
+    const pix = doc.components.schemas?.["Pix"];
+    if (pix?.properties === undefined) throw new Error("raw spec has no Pix.properties");
+    pix.properties["txid"] = { $ref: "#/components/schemas/TxId" };
+    expect(() => applyErrata(doc)).toThrow(/TxId \+ \{1,35\} allOf/);
+  });
+
+  it("pix-txid-allof-static-qr leaves Pix.txid as the anchored 1..35 override", async () => {
+    const doc = await loadErrataAppliedSpec();
+    expect(doc.components.schemas?.["Pix"]?.properties?.["txid"]).toEqual({
+      type: "string",
+      pattern: "^[a-zA-Z0-9]{1,35}$",
+    });
+  });
+
   it("a missing target schema fails the corresponding erratum", async () => {
     const doc = structuredClone(await loadRawSpec());
     delete doc.components.schemas?.["RecBase"];

@@ -2657,13 +2657,7 @@ const cPix: Constraint = {
   kind: "object",
   properties: {
     endToEndId: { kind: "ref", name: "EndToEndId" },
-    txid: {
-      kind: "allOf",
-      members: [
-        { kind: "ref", name: "TxId" },
-        { kind: "string", pattern: /[a-zA-Z0-9]{1,35}/ },
-      ],
-    },
+    txid: { kind: "string", pattern: /^[a-zA-Z0-9]{1,35}$/ },
     valor: { kind: "string", pattern: /\d{1,10}\.\d{2}/ },
     componentesValor: {
       kind: "allOf",
@@ -2705,13 +2699,7 @@ const cPixAutomatico: Constraint = {
   kind: "object",
   properties: {
     endToEndId: { kind: "ref", name: "EndToEndId" },
-    txid: {
-      kind: "allOf",
-      members: [
-        { kind: "ref", name: "TxId" },
-        { kind: "string", pattern: /[a-zA-Z0-9]{1,35}/ },
-      ],
-    },
+    txid: { kind: "string", pattern: /^[a-zA-Z0-9]{1,35}$/ },
     valor: { kind: "string", pattern: /\d{1,10}\.\d{2}/ },
     componentesValor: {
       kind: "allOf",
@@ -2971,13 +2959,7 @@ const cParametrosConsultaPix: Constraint = {
   properties: {
     inicio: { kind: "string", format: "date-time" },
     fim: { kind: "string", format: "date-time" },
-    txid: {
-      kind: "allOf",
-      members: [
-        { kind: "ref", name: "TxId" },
-        { kind: "string", pattern: /[a-zA-Z0-9]{1,35}/ },
-      ],
-    },
+    txid: { kind: "string", pattern: /^[a-zA-Z0-9]{1,35}$/ },
     txIdPresente: { kind: "boolean" },
     devolucaoPresente: { kind: "boolean" },
     finalidadeMED: { kind: "boolean" },

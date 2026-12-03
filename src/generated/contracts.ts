@@ -4518,14 +4518,8 @@ export const OPENAPI_CONTRACTS: OpenApiAjvContracts = {
           $ref: "https://pix-sdk.br/spec/openapi.json#/definitions/EndToEndId",
         },
         txid: {
-          allOf: [
-            {
-              $ref: "https://pix-sdk.br/spec/openapi.json#/definitions/TxId",
-            },
-            {
-              pattern: "[a-zA-Z0-9]{1,35}",
-            },
-          ],
+          type: "string",
+          pattern: "^[a-zA-Z0-9]{1,35}$",
         },
         valor: {
           type: "string",
@@ -4612,14 +4606,8 @@ export const OPENAPI_CONTRACTS: OpenApiAjvContracts = {
           $ref: "https://pix-sdk.br/spec/openapi.json#/definitions/EndToEndId",
         },
         txid: {
-          allOf: [
-            {
-              $ref: "https://pix-sdk.br/spec/openapi.json#/definitions/TxId",
-            },
-            {
-              pattern: "[a-zA-Z0-9]{1,35}",
-            },
-          ],
+          type: "string",
+          pattern: "^[a-zA-Z0-9]{1,35}$",
         },
         valor: {
           type: "string",
@@ -5118,14 +5106,8 @@ export const OPENAPI_CONTRACTS: OpenApiAjvContracts = {
           description: "Data de fim utilizada na consulta. Respeita RFC 3339.",
         },
         txid: {
-          allOf: [
-            {
-              $ref: "https://pix-sdk.br/spec/openapi.json#/definitions/TxId",
-            },
-            {
-              pattern: "[a-zA-Z0-9]{1,35}",
-            },
-          ],
+          type: "string",
+          pattern: "^[a-zA-Z0-9]{1,35}$",
         },
         txIdPresente: {
           type: "boolean",
@@ -6461,14 +6443,8 @@ export const OPENAPI_CONTRACTS: OpenApiAjvContracts = {
             $ref: "https://pix-sdk.br/spec/openapi.json#/definitions/Fim",
           },
           txid: {
-            allOf: [
-              {
-                $ref: "https://pix-sdk.br/spec/openapi.json#/definitions/TxId",
-              },
-              {
-                pattern: "[a-zA-Z0-9]{1,35}",
-              },
-            ],
+            type: "string",
+            pattern: "^[a-zA-Z0-9]{1,35}$",
           },
           txIdPresente: {
             type: "boolean",

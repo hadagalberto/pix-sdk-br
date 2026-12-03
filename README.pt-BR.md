@@ -341,6 +341,11 @@ A spec fixada contém constructos objetivamente quebrados (chaves `required` und
 barras, `oneOf` insatisfazível etc.). O gerador aplica uma **lista de erratas documentada**, com
 asserts que falham alto se o upstream mudar, e a expõe em runtime como `SPEC_ERRATA`.
 
+Um exemplo com efeito direto em produção: `pix-txid-allof-static-qr`. Na spec, o `txid` de um Pix
+recebido é `allOf [TxId, {1,35}]`, o que ainda exige 26 a 35 caracteres e rejeitaria pagamentos
+feitos com QR Code estático (manual §2.6.2: até 25 alfanuméricos). A errata aplica o padrão
+pretendido, `^[a-zA-Z0-9]{1,35}$`, então `parseWebhook` e os adaptadores aceitam esses pagamentos.
+
 Alguns exemplos oficiais contradizem os próprios schemas (campos obrigatórios ausentes, valores
 numéricos como string, `endToEndId` com 34 caracteres). Os validadores seguem o schema fielmente e a
 suíte fixa cada exemplo como **fixture inválida documentada** — provando que as regras são

@@ -2624,7 +2624,7 @@ export interface RecsConsultadas {
 /** **Pix** */
 export interface Pix {
   endToEndId: EndToEndId;
-  txid?: TxId;
+  txid?: string;
   /**
    * **Valor do Pix.**
    *
@@ -2833,7 +2833,7 @@ export interface Pix {
 /** **Pix Automático** */
 export interface PixAutomatico {
   endToEndId: EndToEndId;
-  txid: TxId;
+  txid: string;
   /**
    * **Valor do Pix.**
    *
@@ -3256,7 +3256,7 @@ export interface ParametrosConsultaPix {
    * Data de fim utilizada na consulta. Respeita RFC 3339.
    */
   fim: string;
-  txid?: TxId;
+  txid?: string;
   /** Filtro pela existência de txid. */
   txIdPresente?: boolean;
   /** Filtro pela existência do array de devoluções. */

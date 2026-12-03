@@ -782,7 +782,7 @@ export function validateGetPixE2eidPath(value: unknown): ValidationResult<GetPix
 export interface GetPixQuery {
   inicio: Inicio;
   fim: Fim;
-  txid?: TxId;
+  txid?: string;
   txIdPresente?: boolean;
   devolucaoPresente?: boolean;
   finalidadeMED?: boolean;
@@ -806,13 +806,7 @@ export function validateGetPixQuery(value: unknown): ValidationResult<GetPixQuer
       properties: {
         inicio: { kind: "ref", name: "Inicio" },
         fim: { kind: "ref", name: "Fim" },
-        txid: {
-          kind: "allOf",
-          members: [
-            { kind: "ref", name: "TxId" },
-            { kind: "string", pattern: /[a-zA-Z0-9]{1,35}/ },
-          ],
-        },
+        txid: { kind: "string", pattern: /^[a-zA-Z0-9]{1,35}$/ },
         txIdPresente: { kind: "boolean" },
         devolucaoPresente: { kind: "boolean" },
         finalidadeMED: { kind: "boolean" },

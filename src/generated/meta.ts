@@ -160,6 +160,13 @@ export const SPEC_ERRATA: readonly SpecErratum[] = [
     description:
       'Upstream declares these four path parameters as bare `type: string`, but the identifiers they address are int64: `components.schemas.PayloadLocationId` (`type: integer, format: int64`) and `PayloadLocationRecId` (same). A string path parameter is the textual form of that id, so it must be a decimal int64 — not arbitrary text. Upstream string typing let `client.loc.get("1/../../x")` be interpolated into `GET /loc/1%2F..%2F..%2Fx`. `format: int64` is added while keeping `type: string` (path parameters are always textual); generated path validators then reject traversal, non-numeric values and int64 overflow.',
   },
+  {
+    id: "pix-txid-allof-static-qr",
+    location:
+      "components.schemas.Pix.properties.txid, components.schemas.PixAutomatico.properties.txid, components.schemas.ParametrosConsultaPix.properties.txid, paths./pix.get.parameters[txid].schema",
+    description:
+      'Upstream writes `allOf: [$ref TxId, pattern "[a-zA-Z0-9]{1,35}"]`. `TxId` itself carries `[a-zA-Z0-9]{26,35}`, so the conjunction still demands 26-35 characters and the `{1,35}` override is dead. A received Pix can carry the txid of a static QR Code, which the BCB "Manual de Padrões para Iniciação do Pix" §2.6.2 limits to 25 characters of a-z, A-Z and 0-9 and requires the payer PSP to retransmit intact. Literal reading made parseWebhook (and the webhook adapters, with HTTP 422) reject real payments made with a static QR Code. The `TxId` reference is replaced by the override alone, anchored: `^[a-zA-Z0-9]{1,35}$`.',
+  },
 ];
 
 export const SCHEMA_NAMES = [

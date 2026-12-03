@@ -535,7 +535,71 @@ export const ERRATA: readonly Erratum[] = [
       }
     },
   },
+  {
+    id: "pix-txid-allof-static-qr",
+    location:
+      "components.schemas.Pix.properties.txid, components.schemas.PixAutomatico.properties.txid, components.schemas.ParametrosConsultaPix.properties.txid, paths./pix.get.parameters[txid].schema",
+    description:
+      'Upstream writes `allOf: [$ref TxId, pattern "[a-zA-Z0-9]{1,35}"]`. `TxId` itself carries `[a-zA-Z0-9]{26,35}`, so the conjunction still demands 26-35 characters and the `{1,35}` override is dead. A received Pix can carry the txid of a static QR Code, which the BCB "Manual de Padrões para Iniciação do Pix" §2.6.2 limits to 25 characters of a-z, A-Z and 0-9 and requires the payer PSP to retransmit intact. Literal reading made parseWebhook (and the webhook adapters, with HTTP 422) reject real payments made with a static QR Code. The `TxId` reference is replaced by the override alone, anchored: `^[a-zA-Z0-9]{1,35}$`.',
+    apply: (doc) => {
+      const expected = [
+        "components.schemas.ParametrosConsultaPix.properties.txid",
+        "components.schemas.Pix.properties.txid",
+        "components.schemas.PixAutomatico.properties.txid",
+        "paths./pix.get.parameters.txid.schema",
+      ];
+      const found: { location: string; schema: OpenApiSchema }[] = [];
+      const isOverride = (candidate: OpenApiSchema | undefined): boolean => {
+        const members = candidate?.allOf;
+        return (
+          members?.length === 2 &&
+          members[0]?.$ref === `${SCHEMAS_PREFIX}TxId` &&
+          members[1]?.pattern === "[a-zA-Z0-9]{1,35}" &&
+          Object.keys(members[1]).length === 1
+        );
+      };
+      for (const [name, target] of Object.entries(doc.components.schemas ?? {})) {
+        const property = target.properties?.["txid"];
+        if (property !== undefined && isOverride(property)) {
+          found.push({ location: `components.schemas.${name}.properties.txid`, schema: property });
+        }
+      }
+      for (const [path, item] of Object.entries(doc.paths)) {
+        for (const [method, operation] of Object.entries(item)) {
+          if (typeof operation !== "object" || operation === null || !("parameters" in operation)) {
+            continue;
+          }
+          for (const parameter of (operation as { parameters?: OpenApiParameterLike[] })
+            .parameters ?? []) {
+            if (parameter.name === "txid" && isOverride(parameter.schema)) {
+              found.push({
+                location: `paths.${path}.${method}.parameters.txid.schema`,
+                schema: mustExist(parameter.schema, `paths.${path}.${method}.parameters.txid`),
+              });
+            }
+          }
+        }
+      }
+      const actual = found.map((entry) => entry.location).sort();
+      if (actual.join(",") !== expected.join(",")) {
+        throw new SpecError(
+          `erratum precondition failed: expected the TxId + {1,35} allOf at [${expected.join(", ")}], found [${actual.join(", ")}]`,
+          "components.schemas.Pix.properties.txid",
+        );
+      }
+      for (const entry of found) {
+        delete entry.schema.allOf;
+        entry.schema.type = "string";
+        entry.schema.pattern = "^[a-zA-Z0-9]{1,35}$";
+      }
+    },
+  },
 ];
+
+interface OpenApiParameterLike {
+  readonly name?: string;
+  readonly schema?: OpenApiSchema;
+}
 
 export function errataInfo(): readonly SpecErratumInfo[] {
   return ERRATA.map(({ id, location, description }) => ({ id, location, description }));
