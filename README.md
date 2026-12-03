@@ -30,7 +30,7 @@ npm install ../pix-sdk-br
 The SDK is ESM + CJS with bundled type declarations:
 
 ```ts
-import { PixClient, generateBrCode } from "pix-sdk-br";
+import { PixClient, createDynamicBrCode } from "pix-sdk-br";
 const { PixClient } = require("pix-sdk-br");
 ```
 
@@ -49,7 +49,7 @@ adapter (`npm i express` or `npm i fastify`). Runtime dependencies are limited t
 | Generated API surface | `src/generated/`                            | `schemas.ts` (types), `validators.ts` (one validator per schema/request body), `operations.ts` (per-operation path/query/body/response types, parameter validators, `OPERATIONS` + `paramValidators` registries), `examples.ts` (official example payloads), `contracts.ts` (OpenAPI → JSON Schema contracts for ajv), `scopes.ts` (OAuth2 scopes), `meta.ts` (provenance + errata).                                                                                                                                                                                                                                                                                 |
 | Core client           | `src/client/`                               | `PixClient` with typed resource namespaces (`cob`, `cobv`, `lotecobv`, `loc`, `locrec`, `pix.devolucao`, `webhook*`, `rec`, `solicrec`, `cobr` + retentativa, `payload`) and `listAll` async iterators for every paginated list, undici transport with PFX/PEM mTLS, OAuth2 token cache (single-flight + proactive expiry), idempotent retries, timeouts/`AbortSignal`, RFC 7807 error hierarchy, client-side validation, logger hook and a pluggable `fetch` adapter.                                                                                                                                                                                               |
 | Webhooks              | `src/webhooks/`, `pix-sdk-br/webhooks/*`    | `parseWebhook(body)` with discriminated, schema-validated results for `pix`, `rec`, `cobr`, `cob` and `cobv` callbacks; Node `http`, Express and Fastify adapters (optional peers) with configurable PSP path-suffix handling.                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| Signed payload / QR   | `src/payload/`                              | `client.payload.fetchVerified(location)` fetches a location JWS and verifies RS256/ES256/PS256 with `x5u`/`jku`/`x5c` keys using Node `crypto` (chain, validity and hostname checks) before validating the typed payload. `generateBrCode(location, options)` produces the copy-paste/QR string with CRC16/CCITT-FALSE (official SPEC vector covered).                                                                                                                                                                                                                                                                                                               |
+| Signed payload / QR   | `src/payload/`                              | `client.payload.fetchVerified(location)` fetches a location JWS and verifies RS256/ES256/PS256 with `x5u`/`jku`/`x5c` keys using Node `crypto` (chain, validity and hostname checks) before validating the typed payload. `createStaticBrCode`, `createDynamicBrCode` and `createCompositeBrCode` build the copy-paste/QR string and `parseBrCode` validates one (CRC16/CCITT-FALSE, every BCB manual vector covered).                                                                                                                                                                                                                                               |
 | Helpers               | `src/money.ts`, `src/txid.ts`               | Safe integer-cent conversions for the API's `"10.00"` decimal strings, and spec-conformant random txid generation (`[a-zA-Z0-9]{26,35}`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | Mock Pix API          | `test/mock-server/`                         | HTTPS + mTLS server with locally generated CA/server/client certs (`node-forge`), OAuth2 client-credentials endpoint, in-memory state for every resource family (cob, cobv, lotecobv, loc, locrec, pix, devolucao, rec, solicrec, cobr, retentativa, webhooks, payload tokens), spec-schema-repaired responses, RFC 7807 errors with `violacoes`, and injectable 429/503/token faults with `Retry-After`.                                                                                                                                                                                                                                                            |
 | PSP presets           | `src/presets.ts`                            | Endpoint presets only for PSPs whose production + sandbox base URLs and token URLs are confirmed in official public developer docs (source URLs and verification date in code). Currently Efí and Inter; the other five PSPs are documented with manual-configuration guidance instead of invented URLs.                                                                                                                                                                                                                                                                                                                                                             |
@@ -289,23 +289,69 @@ option (set `PIX_WEBHOOK_PFX` and `PIX_WEBHOOK_CA`).
 
 ### Signed payloads and BR Code
 
-```ts
-import { generateBrCode, verifyJws } from "pix-sdk-br";
+The API response for a charge usually already contains the copy-paste code in `pixCopiaECola`.
+Show that value as-is. Build the code locally only when the PSP does not return it:
 
-const location = (await client.cob.createWithTxid(txid, body)).loc?.location!;
-const copyPaste = generateBrCode(location, {
-  merchantName: "Minha Loja",
-  merchantCity: "Sao Paulo",
-  transactionId: txid,
-});
+```ts
+import { createDynamicBrCode } from "pix-sdk-br";
+
+const cob = await client.cob.createWithTxid(txid, body);
+const location = cob.loc?.location ?? cob.location; // "pix.psp.example/qr/v2/…" (no scheme)
+const copyPaste =
+  cob.pixCopiaECola ??
+  createDynamicBrCode({
+    location: location!,
+    merchantName: "Minha Loja",
+    merchantCity: "Sao Paulo",
+  });
 console.log(copyPaste); // ends with the 6304 CRC16 field
 
-// Fetch the location JWS, verify its RS256/ES256/PS256 signature and schema:
-const verified = await client.payload.fetchVerified(location, {
+// Fetch the location JWS, verify its RS256/ES256/PS256 signature and schema.
+// A whole BR Code is accepted too: it is parsed and its location is used.
+const verified = await client.payload.fetchVerified(location!, {
   trustedCa: caPem, // or allowSelfSignedRoot for local test PKI
 });
 console.log(verified.payloadKind, verified.payload);
 ```
+
+A dynamic BR Code (manual §2.7) never carries the txid or the amount: the payload behind the
+location does. `createDynamicBrCode` therefore rejects `amount`/`txid` with a `TypeError`, writes
+`62` = `05 ***`, and defaults field `01` to `12` (single use). The location may be given with or
+without `https://` (the BR Code stores it without a scheme); other schemes and locations longer than
+77 characters are rejected.
+
+```ts
+import { createCompositeBrCode, createStaticBrCode, parseBrCode } from "pix-sdk-br"; // or "pix-sdk-br/brcode": no Node.js imports, browser/edge friendly
+
+// Static code (manual §2.6): key formats of §2.5.1, txid [A-Za-z0-9]{1,25}.
+createStaticBrCode({
+  key: "+5561912345678",
+  amount: "10.00",
+  txid: "pedido42",
+  infoAdicional: "Pedido 42",
+  merchantName: "José Café", // written as "Jose Cafe" (diacritics removed by default)
+  merchantCity: "Brasília",
+});
+
+// Composite code for Pix Automático (manual §2.8): recurrence URL in field 80.
+createCompositeBrCode({
+  recLocation: "pix.psp.example/rec/2353c790eefb11eaadc10242ac120002",
+  payment: { location: "pix.psp.example/qr/v2/8b3da2f39a4140d1a91abd93113bd441" }, // optional
+  merchantName: "Minha Loja",
+  merchantCity: "Sao Paulo",
+});
+
+// Parse and validate any BR Code (TLV, CRC, GUI, mandatory fields):
+const parsed = parseBrCode(copyPaste);
+if (parsed.kind === "dynamic") console.log(parsed.location);
+```
+
+`parseBrCode` throws `PixBrCodeError` with a stable `code` (`INVALID_TLV`, `CRC_MISMATCH`,
+`MISSING_FIELD`, `INVALID_FIELD`, `NOT_PIX`). `strictKeyCheck: true` also validates CPF/CNPJ check
+digits (alphanumeric CNPJ included); it is off by default because the manual's own CPF example has
+invalid check digits. `generateBrCode(location, options)` is kept as a deprecated wrapper: it treats
+an `https://` URL or a `host.domain/path` value as dynamic and anything else as a Pix key.
+To draw the QR image, pass the string to any QR Code library (for example `qrcode`).
 
 `verifyJws(jws, options)` is also exported for standalone verification. It rejects forged
 signatures, wrong/unsupported algorithms, RSA keys below 2048 bits, untrusted or expired

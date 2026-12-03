@@ -1,7 +1,9 @@
+/* eslint-disable @typescript-eslint/no-deprecated -- these tests exercise the deprecated generateBrCode on purpose */
 /** BR Code generation and the official CRC16 test vector. */
 
 import { describe, expect, it } from "vitest";
 import { crc16CcittFalse, generateBrCode } from "../src/payload/brcode.js";
+import { decodeWithPixUtils } from "./pix-utils-oracle.js";
 
 const SPEC_VECTOR =
   "00020126580014br.gov.bcb.pix0136123e4567-e12b-12d1-a456-4266554400005204000053039865802BR5913Fulano de Tal6008BRASILIA62070503***63041D3D";
@@ -58,10 +60,12 @@ describe("generateBrCode — SPEC vector", () => {
   });
 
   it("always ends with a CRC matching the preceding bytes", () => {
+    // CORRECTED for IMPROVEMENTS-2026-12 item 2: manual §2.7 forbids a txid in
+    // a dynamic QR Code, so `transactionId: "TX123"` (accepted before, the bug)
+    // now throws. The CRC property is still checked on the dynamic output.
     const payload = generateBrCode("https://pix.example.com/qr/v2/abc123", {
       merchantName: "Loja Teste",
       merchantCity: "Sao Paulo",
-      transactionId: "TX123",
     });
     expect(payload.slice(-4)).toBe(crc16CcittFalse(payload.slice(0, -4)));
     expect(payload).toContain("6304");
@@ -179,13 +183,19 @@ describe("generateBrCode — fields", () => {
     expect(payload.startsWith("000201010212")).toBe(true);
   });
 
-  it("uses byte lengths for non-ASCII merchant data", () => {
+  // REPLACED for IMPROVEMENTS-2026-12 item 7 (the plan's named exception): the
+  // old test "uses byte lengths for non-ASCII merchant data" pinned
+  // "5905José"/"6010São Paulo", byte lengths that the independent decoder
+  // pix-utils rejects as "invalid emv code". Accents are now removed by
+  // default, and the output is checked with that decoder.
+  it("normalizes accented merchant data to ASCII that an independent decoder accepts", () => {
     const payload = generateBrCode(SPEC_LOCATION, {
       merchantName: "José",
       merchantCity: "São Paulo",
     });
-    expect(payload).toContain("5905José");
-    expect(payload).toContain("6010São Paulo");
+    const decoded = decodeWithPixUtils(payload);
+    expect(decoded.merchantName).toBe("Jose");
+    expect(decoded.merchantCity).toBe("Sao Paulo");
   });
 
   it("exposes a convenience method on the client payload resource through the helper", () => {

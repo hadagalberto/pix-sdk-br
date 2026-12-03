@@ -28,7 +28,7 @@ npm install ../pix-sdk-br
 O SDK é ESM + CJS e inclui declarações de tipo:
 
 ```ts
-import { PixClient, generateBrCode } from "pix-sdk-br";
+import { PixClient, createDynamicBrCode } from "pix-sdk-br";
 const { PixClient } = require("pix-sdk-br");
 ```
 
@@ -39,16 +39,16 @@ correspondente (`npm i express` ou `npm i fastify`). A única dependência de ru
 
 ## O que já existe
 
-| Parte               | Localização                                 | O que é                                                                                                                                                                                                                                               |
-| ------------------- | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Spec fixada         | `spec/spec.lock.json`, `npm run spec:fetch` | Baixa a spec em commit fixo e verifica o SHA-256. O YAML não é commitado (o upstream não tem licença); o código gerado a partir dele é.                                                                                                               |
-| Gerador de código   | `scripts/generate.ts` (`npm run generate`)  | Gera tipos para **todos** os schemas, tipos de request/response por operação, validadores em runtime, o registro `OPERATIONS` e os exemplos oficiais. A saída fica em `src/generated/` e um teste detecta divergências.                               |
-| Cliente principal   | `src/client/`                               | `PixClient` com namespaces tipados (`cob`, `cobv`, `lotecobv`, `loc`, `locrec`, `pix.devolucao`, `webhook*`, `rec`, `solicrec`, `cobr`, `payload`), mTLS via undici, cache OAuth2 com single-flight, retries idempotentes, timeouts e erros RFC 7807. |
-| Webhooks            | `src/webhooks/`, `pix-sdk-br/webhooks/*`    | `parseWebhook(body)` com resultados discriminados e validados para `pix`, `rec`, `cobr`, `cob` e `cobv`; adapters Node `http`, Express e Fastify com tratamento configurável do sufixo de path.                                                       |
-| Payload assinado/QR | `src/payload/`                              | `client.payload.fetchVerified(location)` verifica JWS RS256/ES256/PS256 (cadeia, validade e hostname) antes de validar o payload; `generateBrCode` gera o "copia e cola" com CRC16/CCITT-FALSE.                                                       |
-| Presets de PSP      | `src/presets.ts`                            | Presets apenas para PSPs cujas URLs de produção e sandbox e URL de token foram confirmadas em documentação oficial pública (URLs e data de verificação no código). Atualmente Efí e Inter.                                                            |
-| Exemplos            | `examples/`                                 | Exemplo de criar cob + BR Code e receptor de webhook com Fastify, checados por tipo no CI (`npm run typecheck:examples`).                                                                                                                             |
-| Testes              | `test/`                                     | 665+ testes: unidades, provas de cobertura spec↔código, testes de contrato com ajv, vetores válidos/inválidos, presets, integração mTLS/OAuth com mock local. Cobertura ≥ 90% de linhas.                                                              |
+| Parte               | Localização                                 | O que é                                                                                                                                                                                                                                                                                                      |
+| ------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Spec fixada         | `spec/spec.lock.json`, `npm run spec:fetch` | Baixa a spec em commit fixo e verifica o SHA-256. O YAML não é commitado (o upstream não tem licença); o código gerado a partir dele é.                                                                                                                                                                      |
+| Gerador de código   | `scripts/generate.ts` (`npm run generate`)  | Gera tipos para **todos** os schemas, tipos de request/response por operação, validadores em runtime, o registro `OPERATIONS` e os exemplos oficiais. A saída fica em `src/generated/` e um teste detecta divergências.                                                                                      |
+| Cliente principal   | `src/client/`                               | `PixClient` com namespaces tipados (`cob`, `cobv`, `lotecobv`, `loc`, `locrec`, `pix.devolucao`, `webhook*`, `rec`, `solicrec`, `cobr`, `payload`), mTLS via undici, cache OAuth2 com single-flight, retries idempotentes, timeouts e erros RFC 7807.                                                        |
+| Webhooks            | `src/webhooks/`, `pix-sdk-br/webhooks/*`    | `parseWebhook(body)` com resultados discriminados e validados para `pix`, `rec`, `cobr`, `cob` e `cobv`; adapters Node `http`, Express e Fastify com tratamento configurável do sufixo de path.                                                                                                              |
+| Payload assinado/QR | `src/payload/`                              | `client.payload.fetchVerified(location)` verifica JWS RS256/ES256/PS256 (cadeia, validade e hostname) antes de validar o payload; `createStaticBrCode`/`createDynamicBrCode`/`createCompositeBrCode` geram o "copia e cola" e `parseBrCode` o valida (CRC16/CCITT-FALSE, vetores do manual do BCB cobertos). |
+| Presets de PSP      | `src/presets.ts`                            | Presets apenas para PSPs cujas URLs de produção e sandbox e URL de token foram confirmadas em documentação oficial pública (URLs e data de verificação no código). Atualmente Efí e Inter.                                                                                                                   |
+| Exemplos            | `examples/`                                 | Exemplo de criar cob + BR Code e receptor de webhook com Fastify, checados por tipo no CI (`npm run typecheck:examples`).                                                                                                                                                                                    |
+| Testes              | `test/`                                     | 665+ testes: unidades, provas de cobertura spec↔código, testes de contrato com ajv, vetores válidos/inválidos, presets, integração mTLS/OAuth com mock local. Cobertura ≥ 90% de linhas.                                                                                                                     |
 
 ---
 
@@ -231,20 +231,39 @@ exemplo `examples/fastify-webhook.ts` faz o mesmo com a opção `https` do Fasti
 
 ### Payload assinado e BR Code
 
-```ts
-import { generateBrCode } from "pix-sdk-br";
+A resposta da API para uma cobrança normalmente já traz o "copia e cola" em `pixCopiaECola`. Exiba
+esse valor como está e gere o código localmente só quando o PSP não o devolver:
 
-const location = (await client.cob.createWithTxid(txid, body)).loc?.location!;
-const copiaECola = generateBrCode(location, {
-  merchantName: "Minha Loja",
-  merchantCity: "Sao Paulo",
-  transactionId: txid,
-});
+```ts
+import { createDynamicBrCode } from "pix-sdk-br";
+
+const cob = await client.cob.createWithTxid(txid, body);
+const location = cob.loc?.location ?? cob.location; // "pix.psp.example/qr/v2/…" (sem esquema)
+const copiaECola =
+  cob.pixCopiaECola ??
+  createDynamicBrCode({
+    location: location!,
+    merchantName: "Minha Loja",
+    merchantCity: "Sao Paulo",
+  });
 console.log(copiaECola);
 
-const verified = await client.payload.fetchVerified(location, { trustedCa: caPem });
+// Um BR Code inteiro também é aceito: ele é validado e a location dele é usada.
+const verified = await client.payload.fetchVerified(location!, { trustedCa: caPem });
 console.log(verified.payloadKind, verified.payload);
 ```
+
+Um BR Code dinâmico (manual §2.7) nunca leva txid nem valor: o payload por trás da location leva.
+Por isso `createDynamicBrCode` rejeita `amount`/`txid` com `TypeError`, grava `62` = `05 ***` e usa
+`01` = `12` por padrão. A location pode vir com ou sem `https://`; outros esquemas e locations com
+mais de 77 caracteres são rejeitados.
+
+`createStaticBrCode` valida a chave (formatos do §2.5.1), o txid (`[A-Za-z0-9]{1,25}`) e remove
+acentos de nome/cidade por padrão ("José Café" vira "Jose Cafe"; `normalize: false` desliga).
+`createCompositeBrCode` gera o QR composto do Pix Automático (§2.8, URL de recorrência no campo
+80). `parseBrCode` valida TLV, CRC, GUI e campos obrigatórios e lança `PixBrCodeError` com `code`
+estável. Tudo isso também está em `pix-sdk-br/brcode`, sem imports do Node.js (navegador/edge).
+`generateBrCode` continua disponível, mas obsoleto.
 
 `verifyJws(jws, options)` também é exportado. Rejeita assinaturas forjadas, algoritmos inválidos,
 certificados não confiáveis/vencidos, hostname divergente e payloads malformados com `PixJwsError`.

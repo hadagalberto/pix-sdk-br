@@ -6,6 +6,7 @@ import { PixError, PixValidationError } from "./errors.js";
 import { paginate } from "./client.js";
 import { generateBrCode } from "../payload/brcode.js";
 import type { BrCodeOptions } from "../payload/brcode.js";
+import { brCodeLocation } from "../payload/brcode-parse.js";
 import {
   assertLocationHostAllowed,
   isLocationUrl,
@@ -494,6 +495,16 @@ export class CobRResource extends ResourceBase {
   }
 }
 
+/**
+ * A full BR Code ("000201...") stands for the location it carries: the
+ * dynamic location, or for a composite code the payment location if present,
+ * else the recurrence location. Anything else is returned trimmed.
+ */
+function resolveBrCodeLocation(value: string): string {
+  const trimmed = value.trim();
+  return trimmed.startsWith("000201") ? brCodeLocation(trimmed) : trimmed;
+}
+
 /** Retrieves the JWS payload behind a location token (no OAuth required). */
 export class PayloadResource extends ResourceBase {
   cob<T = string>(token: string, options?: CallOptions): Promise<T> {
@@ -533,7 +544,7 @@ export class PayloadResource extends ResourceBase {
    * operations `/{pixUrlAccessToken}`, `/cobv/{token}` and `/rec/{token}`.
    */
   async get<T = string>(location: string, options: PayloadFetchOptions = {}): Promise<T> {
-    const trimmed = location.trim();
+    const trimmed = resolveBrCodeLocation(location);
     if (!isLocationUrl(trimmed)) return this.cob<T>(trimmed, options);
 
     const resolved = resolveLocationUrl(trimmed, this.client.baseUrl);
@@ -597,17 +608,25 @@ export class PayloadResource extends ResourceBase {
   /**
    * Fetches the location JWS and verifies it (signature, certificate chain,
    * hostname and payload schema) before returning the typed payload.
+   * `location` may also be a whole dynamic or composite BR Code; it is parsed
+   * (CRC included) and its location is used.
    */
   async fetchVerified<T = unknown>(
     location: string,
     options: PayloadFetchVerifiedOptions = {},
   ): Promise<VerifiedJws<T>> {
-    const jws = await this.fetch(location, options);
-    return verifyLocationJws<T>(jws, location, this.client.baseUrl, options);
+    const target = resolveBrCodeLocation(location);
+    const jws = await this.fetch(target, options);
+    return verifyLocationJws<T>(jws, target, this.client.baseUrl, options);
   }
 
-  /** Generates the copy-paste/QR BR Code for a charge location. */
+  /**
+   * Generates the copy-paste/QR BR Code for a charge location.
+   * @deprecated Use `createDynamicBrCode` / `createStaticBrCode`, or display
+   * the `pixCopiaECola` value the API returns.
+   */
   brCode(location: string, options: BrCodeOptions): string {
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- kept for backwards compatibility
     return generateBrCode(location, options);
   }
 }
