@@ -55,7 +55,14 @@ export interface JwsFetchResponse {
 
 export type JwsFetch = (
   url: string,
-  init: { readonly signal: AbortSignal },
+  init: {
+    readonly signal: AbortSignal;
+    /**
+     * Always `"error"` when the SDK calls the fetcher: a redirect must fail
+     * instead of being followed. Forward it to the platform `fetch`.
+     */
+    readonly redirect?: "error";
+  },
 ) => Promise<JwsFetchResponse>;
 
 export interface JwsVerifyOptions {
@@ -272,13 +279,16 @@ async function fetchKeyDocument(url: URL, options: JwsVerifyOptions): Promise<st
     options.signal === undefined ? timeout : AbortSignal.any([options.signal, timeout]);
   let response: JwsFetchResponse;
   try {
-    response = await fetcher(target, { signal });
+    response = await fetcher(target, { signal, redirect: "error" });
   } catch (error) {
     fail(
       "KEY_FETCH_FAILED",
       `failed to fetch key document ${JSON.stringify(target)}`,
       String(error),
     );
+  }
+  if (response.status === 0 || (response.status >= 300 && response.status < 400)) {
+    fail("KEY_URL_REDIRECT", `key document ${JSON.stringify(target)} answered with a redirect`);
   }
   if (response.status < 200 || response.status >= 300) {
     fail(

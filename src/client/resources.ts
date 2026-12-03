@@ -582,6 +582,15 @@ export class PayloadResource extends ResourceBase {
         { cause },
       );
     }
+    // Redirects are never followed (see PayloadLocationOptions). Status 0 is
+    // what a browser-style fetch reports for a manual redirect
+    // (`opaqueredirect`).
+    if (response.status === 0 || (response.status >= 300 && response.status < 400)) {
+      throw new PixJwsError(
+        "LOCATION_FETCH_FAILED",
+        `payload location answered with a redirect (HTTP ${String(response.status)}); redirects are not followed`,
+      );
+    }
     if (response.status < 200 || response.status >= 300) {
       throw new PixJwsError(
         "LOCATION_FETCH_FAILED",

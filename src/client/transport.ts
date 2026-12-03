@@ -98,7 +98,11 @@ export async function sendRequest(
 ): Promise<TransportResponse> {
   const maxBytes = config.maxBytes;
   if (config.fetch !== undefined) {
-    const response = await config.fetch(url, init);
+    // undici.request (below) never follows redirects. An injected WHATWG fetch
+    // follows them by default, which would send the request (with its bearer
+    // token, client credentials or mTLS dispatcher) to whatever host the
+    // `Location` header names. "manual" hands the 3xx back instead.
+    const response = await config.fetch(url, { ...init, redirect: "manual" });
     let text: string;
     if (maxBytes === undefined) {
       text = await response.text();

@@ -82,6 +82,14 @@ export interface HttpFetchInit {
   readonly body?: string;
   readonly signal: AbortSignal;
   readonly dispatcher?: Dispatcher;
+  /**
+   * Always `"manual"` when the SDK calls an injected `fetch`: a 3xx answer is
+   * returned to the SDK, which treats it as an error and never sends a request
+   * to the `Location` target. A custom adapter must honour this field (the
+   * WHATWG `fetch` and `undici.fetch` do); one that follows redirects on its
+   * own bypasses this protection.
+   */
+  readonly redirect?: "manual";
 }
 
 /**
@@ -99,7 +107,9 @@ export type HttpFetch = (url: string, init: HttpFetchInit) => Promise<HttpRespon
  * any host. They are therefore fetched through an isolated transport that
  * never presents the merchant's mTLS client certificate, never inherits the
  * PSP's pinned `certificate.ca` or `rejectUnauthorized: false`, and never
- * follows redirects.
+ * follows redirects: the built-in transport does not follow them, and an
+ * injected `fetch` is called with `redirect: "manual"`. Any 3xx answer fails
+ * with `LOCATION_FETCH_FAILED` before the `Location` target is contacted.
  */
 export interface PayloadLocationOptions {
   /**
