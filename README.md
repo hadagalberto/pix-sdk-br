@@ -320,7 +320,9 @@ console.log(copyPaste); // ends with the 6304 CRC16 field
 
 // Fetch the location JWS, verify its RS256/ES256/PS256 signature and schema.
 // A whole BR Code is accepted too: it is parsed and its location is used.
+// Only the API host and the hosts listed here are contacted (see "Payload-location security").
 const verified = await client.payload.fetchVerified(location!, {
+  allowedLocationHosts: ["pix.psp.example"],
   trustedCa: caPem, // or allowSelfSignedRoot for local test PKI
 });
 console.log(verified.payloadKind, verified.payload);

@@ -262,7 +262,11 @@ const copiaECola =
 console.log(copiaECola);
 
 // Um BR Code inteiro também é aceito: ele é validado e a location dele é usada.
-const verified = await client.payload.fetchVerified(location!, { trustedCa: caPem });
+// Só o host da API e os hosts listados aqui são contatados.
+const verified = await client.payload.fetchVerified(location!, {
+  allowedLocationHosts: ["pix.psp.example"],
+  trustedCa: caPem,
+});
 console.log(verified.payloadKind, verified.payload);
 ```
 
