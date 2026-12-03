@@ -88,7 +88,13 @@ describe("payload location URL fetching (independent review)", () => {
       }),
     );
 
-    await expect(client.payload.get(LOCATION)).rejects.toThrow();
+    // CORRECTED for IMPROVEMENTS-2026-12 item 4: `allowedLocationHosts` is now
+    // enforced, so the location host must be listed for the request (and the
+    // redirect this test is about) to happen at all. Before, any host was
+    // fetched, which is the bug item 4 fixes.
+    await expect(
+      client.payload.get(LOCATION, { allowedLocationHosts: ["pay.psp.example"] }),
+    ).rejects.toThrow();
     expect(seen).toEqual([LOCATION]);
     await client.close();
   });

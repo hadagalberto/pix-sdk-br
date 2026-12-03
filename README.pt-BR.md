@@ -258,6 +258,24 @@ uma lista explícita `allowedKeyHosts`. Sem nenhuma âncora, falha fechada
 (`maxKeyBytes`, 1 MiB) e timeout (`timeoutMs`, 10 s). A opção **apenas para testes**
 `insecureAllowHttpKeyUrlForTesting: true` libera `http:` em fixtures locais — nunca em produção.
 
+### Segurança da location do payload
+
+Uma location (`client.payload.get`, `fetch`, `fetchVerified` com URL) costuma vir de um QR Code, então
+o host é entrada não confiável. O SDK:
+
+- só acessa o host da API e os hosts listados em `allowedLocationHosts`. Qualquer outro host é
+  rejeitado com `LOCATION_URL_HOST_MISMATCH` antes de qualquer I/O de rede;
+- busca locations por um transporte **separado**: o certificado mTLS do recebedor nunca é
+  apresentado, `certificate.ca` e `rejectUnauthorized: false` não são herdados e redirecionamentos
+  são recusados. O servidor é verificado pelo repositório de CAs do sistema ou por
+  `payloadLocation.ca`, se informado;
+- limita a resposta a `maxPayloadBytes` (padrão 64 KiB; padrão do cliente em
+  `payloadLocation.maxBytes`) e aborta corpos maiores com `LOCATION_FETCH_FAILED`.
+
+Se você injetar um `fetch` próprio, ele também é usado para locations, mas sem o dispatcher da API.
+Garanta que o adaptador não anexe um certificado de cliente por conta própria, ou passe
+`payloadLocation.fetch`.
+
 ---
 
 ## Tratamento de erros

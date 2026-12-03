@@ -140,6 +140,7 @@ export class PixClient {
       ownsDispatcher,
       ...(dispatcher === undefined ? {} : { dispatcher }),
       ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
+      ...(options.payloadLocation === undefined ? {} : { location: options.payloadLocation }),
     });
 
     this.cob = new CobResource(this);
@@ -185,9 +186,19 @@ export class PixClient {
     return this.tokenProvider;
   }
 
-  /** GETs an absolute payload location with this client's transport (no OAuth). */
-  fetchLocation(url: URL, options?: CallOptions): Promise<TransportResponse> {
-    return this.http.fetchExternal(url, options);
+  /**
+   * GETs an absolute payload location through the isolated location transport
+   * (no OAuth, no mTLS client certificate, no redirects, size-capped).
+   */
+  fetchLocation(
+    url: URL,
+    options: CallOptions & { readonly maxPayloadBytes?: number } = {},
+  ): Promise<TransportResponse> {
+    return this.http.fetchExternal(url, {
+      ...(options.signal === undefined ? {} : { signal: options.signal }),
+      ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
+      ...(options.maxPayloadBytes === undefined ? {} : { maxBytes: options.maxPayloadBytes }),
+    });
   }
 
   /**

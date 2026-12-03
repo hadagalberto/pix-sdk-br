@@ -14,9 +14,12 @@ import {
 } from "./retry.js";
 import { withTimeout } from "./signal.js";
 import { sendRequest, type TransportConfig, type TransportResponse } from "./transport.js";
-import { isPfxCertificate, type ClientCertificate } from "./types.js";
+import { isPfxCertificate, type ClientCertificate, type HttpFetch, type TlsData } from "./types.js";
 
-export interface HttpClientConfig extends TransportConfig {
+/** Default cap for payload-location responses (64 KiB). */
+export const DEFAULT_MAX_PAYLOAD_BYTES = 64 * 1024;
+
+export interface HttpClientConfig extends Omit<TransportConfig, "maxBytes"> {
   readonly baseUrl: string;
   readonly tokenProvider: OAuthTokenProvider;
   readonly retryPolicy: RetryPolicy | undefined;
@@ -24,6 +27,12 @@ export interface HttpClientConfig extends TransportConfig {
   readonly logger: ResolvedLogger;
   readonly userAgent: string;
   readonly ownsDispatcher: boolean;
+  /** Isolated transport for payload-location URLs (see `PayloadLocationOptions`). */
+  readonly location?: {
+    readonly fetch?: HttpFetch;
+    readonly ca?: TlsData | readonly TlsData[];
+    readonly maxBytes?: number;
+  };
 }
 
 export interface HttpRequestOptions {
@@ -66,10 +75,24 @@ export function createMtlsDispatcher(certificate: ClientCertificate): Dispatcher
   return new Agent({ connect });
 }
 
+/**
+ * Builds the dispatcher used for payload-location URLs. It deliberately has no
+ * client certificate and verifies servers against the system trust store (or
+ * the explicit location `ca`), whatever the API transport is configured with:
+ * a location host is not the PSP API and must never see the merchant's mTLS
+ * identity. undici's `request` does not follow redirects on its own.
+ */
+export function createLocationDispatcher(ca?: TlsData | readonly TlsData[]): Dispatcher {
+  const connect: Record<string, unknown> = { rejectUnauthorized: true };
+  if (ca !== undefined) connect["ca"] = ca;
+  return new Agent({ connect });
+}
+
 /** Executes API calls with retries and converts every failure to `PixError`. */
 export class HttpClient {
   private readonly baseUrl: URL;
   private closed = false;
+  private locationDispatcher: Dispatcher | undefined;
 
   constructor(private readonly config: HttpClientConfig) {
     const normalized = config.baseUrl.endsWith("/") ? config.baseUrl : `${config.baseUrl}/`;
@@ -81,6 +104,7 @@ export class HttpClient {
     if (this.closed) return;
     this.closed = true;
     if (this.config.ownsDispatcher) await this.config.dispatcher?.close();
+    await this.locationDispatcher?.close();
   }
 
   async request<T>(options: HttpRequestOptions): Promise<T> {
@@ -103,6 +127,7 @@ export class HttpClient {
         body,
         options.signal,
         timeoutMs,
+        this.apiTransport(),
       );
       const context = {
         method: options.method,
@@ -157,17 +182,29 @@ export class HttpClient {
   }
 
   /**
-   * GETs an absolute payload-location URL with the client's transport and
-   * timeout. No OAuth header is sent: location endpoints are unauthenticated.
+   * GETs an absolute payload-location URL through the isolated location
+   * transport: no OAuth header, no mTLS client certificate, no PSP-pinned CA,
+   * no redirects, and a response-size cap (default 64 KiB).
    */
   async fetchExternal(
     url: URL,
-    options: { readonly signal?: AbortSignal; readonly timeoutMs?: number } = {},
+    options: {
+      readonly signal?: AbortSignal;
+      readonly timeoutMs?: number;
+      readonly maxBytes?: number;
+    } = {},
   ): Promise<TransportResponse> {
     const headers: Record<string, string> = {
       accept: "application/jose, application/json, text/plain",
       "user-agent": this.config.userAgent,
     };
+    const maxBytes =
+      options.maxBytes ?? this.config.location?.maxBytes ?? DEFAULT_MAX_PAYLOAD_BYTES;
+    if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) {
+      throw new RangeError(
+        `maxPayloadBytes must be a positive integer, received ${String(maxBytes)}`,
+      );
+    }
     const outcome = await this.sendOnce(
       url,
       "GET",
@@ -175,9 +212,30 @@ export class HttpClient {
       undefined,
       options.signal,
       options.timeoutMs ?? this.config.timeoutMs,
+      { ...this.locationTransport(), maxBytes },
     );
     if (!outcome.ok) throw outcome.error;
     return outcome.response;
+  }
+
+  /** Transport for PSP API calls: the client's fetch and/or mTLS dispatcher. */
+  private apiTransport(): TransportConfig {
+    return {
+      ...(this.config.fetch === undefined ? {} : { fetch: this.config.fetch }),
+      ...(this.config.dispatcher === undefined ? {} : { dispatcher: this.config.dispatcher }),
+    };
+  }
+
+  /**
+   * Transport for location URLs. It never carries the API dispatcher (which
+   * holds the client certificate, the PSP CA and any `rejectUnauthorized`
+   * override), not even through an injected fetch's `init.dispatcher`.
+   */
+  private locationTransport(): TransportConfig {
+    const locationFetch = this.config.location?.fetch ?? this.config.fetch;
+    if (locationFetch !== undefined) return { fetch: locationFetch };
+    this.locationDispatcher ??= createLocationDispatcher(this.config.location?.ca);
+    return { dispatcher: this.locationDispatcher };
   }
 
   private buildUrl(options: HttpRequestOptions): URL {
@@ -212,6 +270,7 @@ export class HttpClient {
     body: string | undefined,
     callerSignal: AbortSignal | undefined,
     timeoutMs: number,
+    transport: TransportConfig,
   ): Promise<SendOutcome> {
     const handle = withTimeout(callerSignal, timeoutMs);
     try {
@@ -222,12 +281,9 @@ export class HttpClient {
           headers,
           ...(body === undefined ? {} : { body }),
           signal: handle.signal,
-          ...(this.config.dispatcher === undefined ? {} : { dispatcher: this.config.dispatcher }),
+          ...(transport.dispatcher === undefined ? {} : { dispatcher: transport.dispatcher }),
         },
-        {
-          ...(this.config.fetch === undefined ? {} : { fetch: this.config.fetch }),
-          ...(this.config.dispatcher === undefined ? {} : { dispatcher: this.config.dispatcher }),
-        },
+        transport,
       );
       return { ok: true, response };
     } catch (cause) {

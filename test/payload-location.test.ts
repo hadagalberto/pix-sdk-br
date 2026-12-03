@@ -81,7 +81,14 @@ describe("payload location URL fetching", () => {
         text: () => Promise.resolve(""),
       }),
     );
-    await expect(sdk.payload.get("https://payload.psp.example/qr/v2/token")).rejects.toThrow();
+    // CORRECTED for IMPROVEMENTS-2026-12 item 4: list the host so the request
+    // is actually sent and the rejection comes from the redirect, not from the
+    // (now enforced) host allowlist.
+    await expect(
+      sdk.payload.get("https://payload.psp.example/qr/v2/token", {
+        allowedLocationHosts: ["payload.psp.example"],
+      }),
+    ).rejects.toMatchObject({ code: "LOCATION_FETCH_FAILED" });
     await sdk.close();
   });
 

@@ -6,7 +6,12 @@ import { PixError, PixValidationError } from "./errors.js";
 import { paginate } from "./client.js";
 import { generateBrCode } from "../payload/brcode.js";
 import type { BrCodeOptions } from "../payload/brcode.js";
-import { isLocationUrl, resolveLocationUrl, verifyLocationJws } from "../payload/verified.js";
+import {
+  assertLocationHostAllowed,
+  isLocationUrl,
+  resolveLocationUrl,
+  verifyLocationJws,
+} from "../payload/verified.js";
 import type {
   PayloadFetchOptions,
   PayloadFetchVerifiedOptions,
@@ -548,11 +553,13 @@ export class PayloadResource extends ResourceBase {
     if (url.username !== "" || url.password !== "") {
       throw new PixJwsError("INSECURE_LOCATION_URL", "location URL must not contain credentials");
     }
-    // The location URL is supplied by the caller (unlike an attacker-controlled
-    // JOSE header), so it is trusted for the fetch itself. Hardening is the
-    // https-only rule, credential refusal, redirect refusal below and the
-    // caller's timeout/AbortSignal. JWS host checks still bind the key source
-    // to the host actually contacted.
+    // A location often comes from a QR Code scanned from a third party, so its
+    // host is untrusted input. Only the API base host and hosts the caller
+    // lists explicitly are contacted; the check runs before any I/O. The fetch
+    // itself goes through the isolated location transport (no mTLS client
+    // certificate, no PSP-pinned CA, no redirects, size cap). JWS host checks
+    // still bind the key source to the host actually contacted.
+    assertLocationHostAllowed(url, this.client.baseUrl, options.allowedLocationHosts);
 
     let response;
     try {

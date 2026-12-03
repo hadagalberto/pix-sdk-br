@@ -328,6 +328,35 @@ Redirects are refused (`redirect: "error"` plus a final-URL host check), documen
 URLs (local fixtures, never production). Codes: `INSECURE_KEY_URL`, `KEY_URL_HOST_MISMATCH`,
 `KEY_URL_REDIRECT`.
 
+### Payload-location security
+
+A payload location (`client.payload.get`, `fetch`, `fetchVerified` with a URL) often comes from a
+QR Code, so its host is untrusted input. The SDK therefore:
+
+- contacts only the API base host and the hosts you list in `allowedLocationHosts`. Any other host
+  is rejected with `LOCATION_URL_HOST_MISMATCH` before any network I/O;
+- fetches locations through a **separate** transport: the merchant's mTLS client certificate is
+  never presented, `certificate.ca` and `rejectUnauthorized: false` are not inherited, and
+  redirects are refused. Location hosts are verified against the system trust store, or against
+  `payloadLocation.ca` if you set it;
+- caps the response at `maxPayloadBytes` (default 64 KiB; client default via
+  `payloadLocation.maxBytes`) and aborts larger bodies with `LOCATION_FETCH_FAILED`.
+
+```ts
+const client = new PixClient({
+  ...options,
+  payloadLocation: { maxBytes: 32 * 1024 }, // optional
+});
+await client.payload.fetchVerified("qrcodes.psp.example/v2/cobv/abc", {
+  allowedLocationHosts: ["qrcodes.psp.example"],
+  trustedCa: caPem,
+});
+```
+
+If you inject a custom `fetch`, it is also used for locations, but without the API dispatcher. Make
+sure your adapter does not attach a client certificate by itself, or pass a separate
+`payloadLocation.fetch`.
+
 ## Error handling
 
 Every SDK error extends `PixError`, so `catch (error) { if (error instanceof PixError) ... }` is a

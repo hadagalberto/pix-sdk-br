@@ -67,6 +67,12 @@ export interface HttpResponseLike {
   text(): Promise<string>;
   /** Final URL after redirects, when the adapter exposes it. */
   readonly url?: string;
+  /**
+   * Optional response body stream (a WHATWG `fetch` `Response.body`). When it
+   * is async-iterable, size-capped reads (payload locations) consume it
+   * incrementally instead of buffering an unbounded `text()`.
+   */
+  readonly body?: unknown;
 }
 
 /** Request init passed to an injected `fetch` implementation. */
@@ -84,6 +90,33 @@ export interface HttpFetchInit {
  * mTLS can be configured through `certificate`.
  */
 export type HttpFetch = (url: string, init: HttpFetchInit) => Promise<HttpResponseLike>;
+
+/**
+ * Transport used for payload-location fetches (`client.payload.get`,
+ * `fetch` and `fetchVerified` with a URL location).
+ *
+ * Location URLs usually come from a QR Code or an API response and can name
+ * any host. They are therefore fetched through an isolated transport that
+ * never presents the merchant's mTLS client certificate, never inherits the
+ * PSP's pinned `certificate.ca` or `rejectUnauthorized: false`, and never
+ * follows redirects.
+ */
+export interface PayloadLocationOptions {
+  /**
+   * CA certificate(s) trusted for location hosts. When set, they replace the
+   * system trust store for location fetches only. `certificate.ca` is never
+   * used for location hosts.
+   */
+  readonly ca?: TlsData | readonly TlsData[];
+  /**
+   * Fetch adapter used only for location URLs. When omitted and a client-wide
+   * `fetch` is injected, that `fetch` is used without any dispatcher; make
+   * sure it does not attach a client certificate on its own.
+   */
+  readonly fetch?: HttpFetch;
+  /** Default maximum response size in bytes. Default 65_536 (64 KiB). */
+  readonly maxBytes?: number;
+}
 
 /** Constructor options for `PixClient`. */
 export interface PixClientOptions {
@@ -109,4 +142,6 @@ export interface PixClientOptions {
   readonly logger?: PixLogger;
   /** `User-Agent` header value. */
   readonly userAgent?: string;
+  /** Isolated transport settings for payload-location fetches. */
+  readonly payloadLocation?: PayloadLocationOptions;
 }
