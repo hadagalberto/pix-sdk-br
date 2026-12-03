@@ -124,8 +124,10 @@
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "pretest": "node scripts/ensure-spec.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
+    "pretest:coverage": "node scripts/ensure-spec.mjs",
     "test:coverage": "vitest run --coverage",
     "ci:all": "npm run spec:fetch && npm run format:check && npm run lint && npm run typecheck && npm run typecheck:examples && npm run build && npm run test:coverage"
   },

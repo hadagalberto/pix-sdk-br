@@ -15,6 +15,12 @@ npm run spec:fetch       # downloads the pinned spec and verifies its SHA-256
 npm run generate         # regenerates src/generated (fails loudly on spec drift)
 ```
 
+`spec/openapi.yaml` is not committed (upstream ships no license file). `npm test` and
+`npm run test:coverage` run `scripts/ensure-spec.mjs` first: if the spec is missing or does not
+match the SHA-256 in `spec/spec.lock.json`, it runs `npm run spec:fetch`. Offline, it stops with one
+instruction instead of letting suites fail with `ENOENT`. So `git clone && npm ci && npm test` works
+on a fresh clone with network access. Calling `npx vitest` directly skips this hook.
+
 ## Before opening a pull request
 
 Run the full local gate; CI runs the same steps on Node 22/24/26 across Ubuntu and Windows,

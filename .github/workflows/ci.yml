@@ -114,3 +114,23 @@ jobs:
 
       - name: publint
         run: npx publint --strict
+
+  fresh-clone:
+    # IMPROVEMENTS-2026-12 item 12: a fresh clone must pass `npm test` with no
+    # separate spec:fetch step (the pretest hook fetches the pinned spec).
+    name: fresh clone npm test (node 22 on ubuntu)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install and test without spec:fetch
+        run: |
+          git clean -xfd spec/
+          test ! -f spec/openapi.yaml
+          npm ci
+          npm test

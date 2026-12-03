@@ -414,7 +414,7 @@ Requisitos: Node.js ≥ 22 e npm.
 npm install
 npm run spec:fetch        # baixa a spec fixada (verifica checksum)
 npm run generate          # regenera src/generated (falha alto em divergência)
-npm test                  # roda a suíte
+npm test                  # roda a suíte (baixa a spec fixada antes, se faltar)
 npm run test:coverage     # ...com limites de cobertura
 npm run lint              # eslint rígido — política de zero warnings
 npm run format            # prettier

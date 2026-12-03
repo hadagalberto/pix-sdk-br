@@ -554,7 +554,7 @@ Requirements: Node.js ≥ 22 and npm.
 npm install
 npm run spec:fetch     # download the pinned spec (checksum-verified)
 npm run generate       # regenerate src/generated (fails loudly on spec drift)
-npm test               # run the suite
+npm test               # run the suite (fetches the pinned spec first if it is missing)
 npm run test:coverage  # ...with coverage thresholds
 npm run lint           # eslint (strict, type-checked) — zero warnings policy
 npm run format         # prettier
