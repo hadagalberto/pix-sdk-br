@@ -7,6 +7,6 @@ export * from "./logger.js";
 export * from "./oauth.js";
 export * from "./resources.js";
 export * from "./retry.js";
-export * from "./signal.js";
+export { wasAborted, withTimeout, type TimeoutHandle } from "./signal.js";
 export * from "./transport.js";
 export * from "./types.js";

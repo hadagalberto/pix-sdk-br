@@ -1,7 +1,13 @@
 /** HTTP request engine: mTLS transport, auth, retries, timeouts, errors. */
 
 import { Agent, type Dispatcher } from "undici";
-import { PixAbortError, PixApiError, PixNetworkError, parseProblem } from "./errors.js";
+import {
+  PixAbortError,
+  PixApiError,
+  PixNetworkError,
+  parseProblem,
+  type PixRequestContext,
+} from "./errors.js";
 import type { ResolvedLogger } from "./logger.js";
 import type { OAuthTokenProvider } from "./oauth.js";
 import {
@@ -109,6 +115,7 @@ export class HttpClient {
 
   async request<T>(options: HttpRequestOptions): Promise<T> {
     const url = this.buildUrl(options);
+    const context = { method: options.method, path: options.path, operation: options.operation };
     let headers = await this.buildHeaders(options);
     const body = options.body === undefined ? undefined : JSON.stringify(options.body);
 
@@ -128,12 +135,8 @@ export class HttpClient {
         options.signal,
         timeoutMs,
         this.apiTransport(),
+        context,
       );
-      const context = {
-        method: options.method,
-        path: options.path,
-        operation: options.operation,
-      };
 
       if (outcome.ok) {
         const response = outcome.response;
@@ -146,7 +149,10 @@ export class HttpClient {
         // rejected before the server processed it).
         if (response.status === 401 && !options.skipAuth && !authRetried) {
           authRetried = true;
-          this.config.tokenProvider.invalidate();
+          const cached = this.config.tokenProvider.cachedToken;
+          if (cached !== undefined && headers["authorization"] === `Bearer ${cached}`) {
+            this.config.tokenProvider.invalidate();
+          }
           headers = await this.buildHeaders(options);
           continue;
         }
@@ -256,11 +262,29 @@ export class HttpClient {
       "user-agent": this.config.userAgent,
     };
     if (!options.skipAuth) {
-      const token = await this.config.tokenProvider.getToken(options.signal);
+      const token = await this.getToken(options);
       headers["authorization"] = `Bearer ${token}`;
     }
     if (options.body !== undefined) headers["content-type"] = "application/json";
     return headers;
+  }
+
+  private async getToken(options: HttpRequestOptions): Promise<string> {
+    const provider = this.config.tokenProvider;
+    if (options.timeoutMs === undefined) return provider.getToken(options.signal);
+    const handle = withTimeout(options.signal, options.timeoutMs);
+    try {
+      return await provider.getToken(handle.signal);
+    } catch (error) {
+      if (!handle.timedOut()) throw error;
+      throw new PixNetworkError(`Request timed out obtaining an access token`, {
+        code: "ETIMEDOUT",
+        timeout: true,
+        cause: error,
+      });
+    } finally {
+      handle.clear();
+    }
   }
 
   private async sendOnce(
@@ -271,6 +295,7 @@ export class HttpClient {
     callerSignal: AbortSignal | undefined,
     timeoutMs: number,
     transport: TransportConfig,
+    context?: PixRequestContext,
   ): Promise<SendOutcome> {
     const handle = withTimeout(callerSignal, timeoutMs);
     try {
@@ -294,6 +319,7 @@ export class HttpClient {
             code: "ETIMEDOUT",
             timeout: true,
             cause,
+            ...(context === undefined ? {} : { context }),
           }),
         };
       }
@@ -302,7 +328,10 @@ export class HttpClient {
       }
       return {
         ok: false,
-        error: new PixNetworkError(`Network request failed: ${errorMessage(cause)}`, { cause }),
+        error: new PixNetworkError(`Network request failed: ${errorMessage(cause)}`, {
+          cause,
+          ...(context === undefined ? {} : { context }),
+        }),
       };
     } finally {
       handle.clear();

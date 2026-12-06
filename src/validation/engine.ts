@@ -9,7 +9,7 @@
  *
  * Design notes:
  * - Values are treated as read-only: validation never mutates or clones input.
- * - All failures are collected (the engine does not stop at the first issue).
+ * - Multiple failures are collected, up to a fixed diagnostic budget.
  * - Issue paths use dot/bracket notation from the validated root (e.g.
  *   `valor.retirada.saque.valor`, `pix[0].devolucoes[1].horario.solicitacao`).
  */
@@ -47,6 +47,7 @@ export interface StringConstraint {
 export interface NumberConstraint {
   readonly kind: "number";
   readonly integer?: boolean;
+  readonly format?: "int32" | "int64";
   readonly minimum?: number;
   readonly maximum?: number;
 }
@@ -72,6 +73,8 @@ export interface ObjectConstraint {
   readonly required: readonly string[];
   /** When false, keys outside `properties` are rejected. OpenAPI defaults to true. */
   readonly additionalProperties: boolean;
+  /** Optional pair of property names that cannot appear together. */
+  readonly mutuallyExclusive?: readonly [string, string];
 }
 
 export interface AllOfConstraint {
@@ -119,6 +122,7 @@ export type StringFormat = "date" | "date-time" | "uri" | "int64";
 export type ConstraintRegistry = ReadonlyMap<string, Constraint>;
 
 const MAX_DEPTH = 64;
+const MAX_ISSUES = 100;
 
 /**
  * BCB schemas write regexes such as `[a-zA-Z0-9]{26,35}` and `\d{1,10}\.\d{2}`
@@ -146,6 +150,10 @@ export function validate<T>(
 ): ValidationResult<T> {
   const issues: ValidationIssue[] = [];
   check(root, value, "", issues, registry, 0);
+  if (issues.length >= MAX_ISSUES) {
+    issues.length = MAX_ISSUES;
+    issues.push(issue("", `validation stopped after ${String(MAX_ISSUES)} issues`));
+  }
   return issues.length === 0 ? { ok: true, value: value as T } : { ok: false, issues };
 }
 
@@ -166,6 +174,7 @@ function check(
   registry: ConstraintRegistry,
   depth: number,
 ): void {
+  if (issues.length >= MAX_ISSUES) return;
   if (depth > MAX_DEPTH) {
     issues.push(issue(path, `value nesting exceeds the maximum supported depth (${MAX_DEPTH})`));
     return;
@@ -260,12 +269,8 @@ function checkString(
     return;
   }
   if (constraint.enumValues !== undefined && !constraint.enumValues.includes(value)) {
-    issues.push(
-      issue(
-        path,
-        `value ${JSON.stringify(value)} is not one of ${enumList(constraint.enumValues)}`,
-      ),
-    );
+    const preview = JSON.stringify(value.slice(0, 100)) + (value.length > 100 ? "…" : "");
+    issues.push(issue(path, `value ${preview} is not one of ${enumList(constraint.enumValues)}`));
     return;
   }
   const length =
@@ -322,7 +327,7 @@ const INT64_MAX = 9_223_372_036_854_775_807n;
  * independently of any value produced by this SDK.
  */
 export function isInt64Decimal(value: string): boolean {
-  if (!INT64_DECIMAL_RE.test(value)) return false;
+  if (value.length > 20 || !INT64_DECIMAL_RE.test(value)) return false;
   try {
     const parsed = BigInt(value);
     return parsed >= INT64_MIN && parsed <= INT64_MAX;
@@ -343,6 +348,12 @@ function checkNumber(
   }
   if (constraint.integer === true && !Number.isInteger(value)) {
     issues.push(issue(path, `expected integer, received ${value}`));
+  }
+  if (
+    (constraint.format === "int32" && (value < -(2 ** 31) || value >= 2 ** 31)) ||
+    (constraint.format === "int64" && (value < -(2 ** 63) || value >= 2 ** 63))
+  ) {
+    issues.push(issue(path, `number ${value} is outside the ${constraint.format} range`));
   }
   if (constraint.minimum !== undefined && value < constraint.minimum) {
     issues.push(issue(path, `number ${value} is less than minimum ${constraint.minimum}`));
@@ -373,6 +384,7 @@ function checkArray(
     issues.push(
       issue(path, `array length ${value.length} exceeds maxItems ${constraint.maxItems}`),
     );
+    return;
   }
   if (constraint.uniqueItems === true) {
     const duplicate = findDuplicateIndex(value);
@@ -385,7 +397,7 @@ function checkArray(
       );
     }
   }
-  for (let i = 0; i < value.length; i += 1) {
+  for (let i = 0; i < value.length && issues.length < MAX_ISSUES; i += 1) {
     check(constraint.items, value[i], `${path}[${i}]`, issues, registry, depth + 1);
   }
 }
@@ -403,20 +415,32 @@ function checkObject(
     return;
   }
   const record = value as Record<string, unknown>;
+  if (constraint.mutuallyExclusive !== undefined) {
+    const [first, second] = constraint.mutuallyExclusive;
+    if (
+      Object.hasOwn(record, first) &&
+      Object.hasOwn(record, second) &&
+      record[first] !== undefined &&
+      record[second] !== undefined
+    ) {
+      issues.push(issue(joinPath(path, second), `${first} and ${second} cannot be used together`));
+    }
+  }
   for (const key of constraint.required) {
-    if (record[key] === undefined) {
+    if (!Object.hasOwn(record, key) || record[key] === undefined) {
       issues.push(issue(path, `missing required property "${key}"`));
     }
   }
   if (!constraint.additionalProperties) {
     for (const key of Object.keys(record)) {
-      if (constraint.properties[key] === undefined) {
+      if (issues.length >= MAX_ISSUES) return;
+      if (!Object.hasOwn(constraint.properties, key)) {
         issues.push(issue(path, `unexpected property "${key}"`));
       }
     }
   }
   for (const [key, propertyConstraint] of Object.entries(constraint.properties)) {
-    if (record[key] !== undefined) {
+    if (Object.hasOwn(record, key) && record[key] !== undefined) {
       check(propertyConstraint, record[key], joinPath(path, key), issues, registry, depth + 1);
     }
   }
@@ -453,10 +477,23 @@ export function isRfc3339DateTime(value: string): boolean {
   const second = Number(match[6]);
   if (hour > 23 || minute > 59 || second > 60) return false;
   const offset = match[8] ?? "";
+  let offsetMinutes = 0;
   if (offset !== "Z" && offset !== "z" && offset.length === 6) {
     const offsetHour = Number(offset.slice(1, 3));
     const offsetMinute = Number(offset.slice(4, 6));
     if (offsetHour > 23 || offsetMinute > 59) return false;
+    offsetMinutes = (offset.startsWith("-") ? -1 : 1) * (offsetHour * 60 + offsetMinute);
+  }
+  if (second === 60) {
+    // RFC 3339 §5.7: the leap second is represented in local time, but occurs
+    // at the end of a UTC month. Building the date this way also handles years 0–99.
+    const utc = new Date(0);
+    utc.setUTCFullYear(year, month - 1, day);
+    utc.setUTCMinutes(hour * 60 + minute - offsetMinutes);
+    if (utc.getUTCHours() !== 23 || utc.getUTCMinutes() !== 59) return false;
+    const utcMonth = utc.getUTCMonth();
+    utc.setUTCDate(utc.getUTCDate() + 1);
+    return utc.getUTCMonth() !== utcMonth;
   }
   return true;
 }
@@ -468,7 +505,11 @@ export function isRfc3339DateTime(value: string): boolean {
  * `pix.example.com/qr/v2/9d36b84fc70b478fb95c12729b90ca25` in its examples.
  */
 export function isUri(value: string): boolean {
-  if (value.length === 0) return false;
+  if (
+    value.length === 0 ||
+    /[^A-Za-z0-9._~!$&'()*+,;=:/?#\x5b\x5d@%-]|%(?![0-9A-Fa-f]{2})/.test(value)
+  )
+    return false;
   // Fast path for the common absolute-URI case.
   if (/^[A-Za-z][A-Za-z0-9+.-]*:/.test(value)) {
     try {
@@ -477,13 +518,6 @@ export function isUri(value: string): boolean {
     } catch {
       return false;
     }
-  }
-  // Relative reference: no whitespace, no control characters, no backslashes.
-  // (Checked without a regex so control-character matching stays explicit.)
-  for (const char of value) {
-    const code = char.codePointAt(0);
-    if (code === undefined) continue;
-    if (code <= 0x20 || code === 0x7f || char === "\\") return false;
   }
   return true;
 }
@@ -523,14 +557,14 @@ function findDuplicateIndex(items: readonly unknown[]): readonly [number, number
 
 /** Code-point aware length (minLength/maxLength are character counts). */
 function stringLength(value: string): number {
-  let ascii = true;
+  let length = value.length;
   for (let index = 0; index < value.length; index += 1) {
-    if (value.charCodeAt(index) > 0x7f) {
-      ascii = false;
-      break;
+    if ((value.codePointAt(index) ?? 0) > 0xffff) {
+      length -= 1;
+      index += 1;
     }
   }
-  return ascii ? value.length : Array.from(value).length;
+  return length;
 }
 
 function typeName(value: unknown): string {
@@ -547,16 +581,27 @@ function enumList(values: readonly string[]): string {
 
 /** Structural equality used by `uniqueItems`. */
 export function deepEqual(a: unknown, b: unknown): boolean {
-  if (a === b) return true;
-  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
-  if (Array.isArray(a) || Array.isArray(b)) {
-    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
-    return a.every((item, index) => deepEqual(item, b[index]));
+  const pending: [unknown, unknown][] = [[a, b]];
+  const compared = new WeakMap<object, WeakSet<object>>();
+  for (let pair = pending.pop(); pair !== undefined; pair = pending.pop()) {
+    const [left, right] = pair;
+    if (left === right) continue;
+    if (typeof left !== "object" || typeof right !== "object" || left === null || right === null)
+      return false;
+    if (Array.isArray(left) !== Array.isArray(right)) return false;
+    if (Array.isArray(left) && Array.isArray(right) && left.length !== right.length) return false;
+    const seen = compared.get(left) ?? new WeakSet<object>();
+    if (seen.has(right)) continue;
+    seen.add(right);
+    compared.set(left, seen);
+    const keys = Object.keys(left);
+    if (keys.length !== Object.keys(right).length) return false;
+    const leftRecord = left as Record<string, unknown>;
+    const rightRecord = right as Record<string, unknown>;
+    for (const key of keys) {
+      if (!Object.hasOwn(rightRecord, key)) return false;
+      pending.push([leftRecord[key], rightRecord[key]]);
+    }
   }
-  const keysA = Object.keys(a);
-  const keysB = Object.keys(b);
-  if (keysA.length !== keysB.length) return false;
-  const recordA = a as Record<string, unknown>;
-  const recordB = b as Record<string, unknown>;
-  return keysA.every((key) => deepEqual(recordA[key], recordB[key]));
+  return true;
 }

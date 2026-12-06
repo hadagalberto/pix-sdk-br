@@ -104,6 +104,7 @@ export function constraintSource(constraint: Constraint): string[] {
     case "number": {
       const parts: string[] = ['kind: "number"'];
       if (constraint.integer === true) parts.push("integer: true");
+      if (constraint.format !== undefined) parts.push(`format: "${constraint.format}"`);
       if (constraint.minimum !== undefined) parts.push(`minimum: ${constraint.minimum}`);
       if (constraint.maximum !== undefined) parts.push(`maximum: ${constraint.maximum}`);
       return [`{ ${parts.join(", ")} }`];
@@ -154,6 +155,9 @@ export function constraintSource(constraint: Constraint): string[] {
         `  required: [${constraint.required.map((key) => JSON.stringify(key)).join(", ")}],`,
       );
       lines.push(`  additionalProperties: ${constraint.additionalProperties ? "true" : "false"},`);
+      if (constraint.mutuallyExclusive !== undefined) {
+        lines.push(`  mutuallyExclusive: ${JSON.stringify(constraint.mutuallyExclusive)},`);
+      }
       lines.push("}");
       return lines;
     }
@@ -517,6 +521,15 @@ export function renderOperationsFile(
       typeName: string,
       suffix: string,
     ): string => {
+      // The BCB query parameter descriptions declare the CPF/CNPJ filter pair
+      // exclusive on /cob, /cobv, /pix, /rec and /cobr.
+      const exclusiveTaxIds = ["cpf", "cnpj"].every((name) =>
+        params.some(
+          (param) =>
+            param.name === name &&
+            param.schema.description?.includes("Não pode ser utilizado ao mesmo tempo") === true,
+        ),
+      );
       const constraint: Constraint = {
         kind: "object",
         properties: Object.fromEntries(
@@ -536,6 +549,7 @@ export function renderOperationsFile(
         ),
         required: params.filter((param) => param.required).map((param) => param.name),
         additionalProperties: true,
+        ...(exclusiveTaxIds && { mutuallyExclusive: ["cpf", "cnpj"] }),
       };
       const constraintLines = constraintSource(constraint);
       const body = embedLines(constraintLines, 2);

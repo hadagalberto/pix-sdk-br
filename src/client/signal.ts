@@ -56,3 +56,22 @@ export function withTimeout(
 export function wasAborted(signal: AbortSignal | undefined): boolean {
   return signal?.aborted === true;
 }
+
+/** Bounds an adapter call even if the adapter does not honor its abort signal. */
+export async function waitForSignal<T>(signal: AbortSignal, run: () => Promise<T>): Promise<T> {
+  signal.throwIfAborted();
+  let onAbort: (() => void) | undefined;
+  const canceled = new Promise<never>((_resolve, reject) => {
+    onAbort = () => reject(signal.reason instanceof Error ? signal.reason : new Error("Aborted"));
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+  try {
+    const operation = Promise.resolve().then(() => {
+      signal.throwIfAborted();
+      return run();
+    });
+    return await Promise.race([operation, canceled]);
+  } finally {
+    if (onAbort) signal.removeEventListener("abort", onAbort);
+  }
+}

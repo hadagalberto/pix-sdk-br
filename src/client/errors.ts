@@ -75,10 +75,8 @@ export function parseProblem(
   const problem: Problema = {
     type: typeof record["type"] === "string" ? record["type"] : "about:blank",
     title: typeof record["title"] === "string" ? record["title"] : defaultProblemTitle(status),
-    status:
-      typeof record["status"] === "number" && Number.isFinite(record["status"])
-        ? record["status"]
-        : status,
+    // RFC 7807 §3.1: the body's status is advisory for a live HTTP response.
+    status,
   };
   return withOptionalProblemFields(problem, record);
 }
@@ -92,7 +90,7 @@ function withOptionalProblemFields(problem: Problema, record: Record<string, unk
   if (Array.isArray(record["violacoes"])) {
     const violations: Violacao[] = [];
     for (const entry of record["violacoes"]) {
-      if (typeof entry !== "object" || entry === null) continue;
+      if (typeof entry !== "object" || entry === null || Array.isArray(entry)) continue;
       const item = entry as Record<string, unknown>;
       const violation: Violacao = {};
       if (typeof item["razao"] === "string") violation.razao = item["razao"];

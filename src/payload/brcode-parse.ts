@@ -10,7 +10,14 @@
  */
 
 import { PixBrCodeError } from "./brcode-errors.js";
-import { PIX_GUI, crc16CcittFalse, type PointOfInitiation } from "./brcode.js";
+import {
+  PIX_GUI,
+  crc16CcittFalse,
+  detectPixKeyType,
+  locationAuthority,
+  normalizeLocation,
+  type PointOfInitiation,
+} from "./brcode.js";
 
 /** Fields common to every parsed BR Code. */
 export interface ParsedBrCodeBase {
@@ -112,6 +119,15 @@ function required(fields: Map<string, string>, id: string, name: string): string
   const value = fields.get(id);
   if (value === undefined) fail("MISSING_FIELD", `mandatory field ${id} (${name}) is missing`);
   return value;
+}
+
+function validateLocation(value: string): void {
+  try {
+    if (normalizeLocation(value) === value) return;
+  } catch {
+    // Present a parser error for malformed locations instead of a builder error.
+  }
+  fail("INVALID_FIELD", "Pix location must be a valid scheme-less URL");
 }
 
 function inRange(id: string, low: number, high: number): boolean {
@@ -220,11 +236,27 @@ export function parseBrCode(code: string): ParsedBrCode {
   if (key !== undefined && location !== undefined) {
     fail("INVALID_FIELD", "template 26 carries both a key (01) and a location (25)");
   }
+  if (key !== undefined && detectPixKeyType(key) === undefined) {
+    fail("INVALID_FIELD", "template 26 has an invalid Pix key");
+  }
+  if (location !== undefined) {
+    validateLocation(location);
+    if (txid !== "***" || amount !== undefined || infoAdicional !== undefined) {
+      fail(
+        "INVALID_FIELD",
+        "dynamic BR Code must take its txid and amount from the signed payload",
+      );
+    }
+  }
 
   if (recurrence !== undefined) {
     const recLocation = recurrence.get("25");
     if (recLocation === undefined) {
       fail("MISSING_FIELD", "recurrence template (80..99) has no URL sub-field 25");
+    }
+    validateLocation(recLocation);
+    if (location !== undefined && locationAuthority(location) !== locationAuthority(recLocation)) {
+      fail("INVALID_FIELD", "payment and recurrence locations must use the same authority");
     }
     return {
       kind: "composite",

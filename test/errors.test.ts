@@ -61,6 +61,17 @@ describe("parseProblem", () => {
     expect(problem.status).toBe(503);
   });
 
+  it("uses the live HTTP status and skips non-object violation entries", () => {
+    // RFC 7807 §3.1 and BCB OpenAPI Problema/Violacao.
+    const problem = parseProblem(
+      '{"status":500,"violacoes":[[],{"propriedade":"chave"}]}',
+      429,
+      "application/problem+json",
+    );
+    expect(problem.status).toBe(429);
+    expect(problem.violacoes).toEqual([{ propriedade: "chave" }]);
+  });
+
   it("falls back for empty, non-JSON, array and non-JSON content-type bodies", () => {
     expect(parseProblem(undefined, 418)).toEqual(fallbackProblem(418));
     expect(parseProblem("   ", 418)).toEqual(fallbackProblem(418));

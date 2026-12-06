@@ -219,9 +219,9 @@ const cDevolucaoNaturezaPixAutomatico: Constraint = {
   kind: "string",
   enumValues: ["ORIGINAL", "MED_PIX_AUTOMATICO", "MED_FRAUDE"],
 };
-const cPayloadLocationId: Constraint = { kind: "number", integer: true };
-const cPayloadLocationRecId: Constraint = { kind: "number", integer: true };
-const cRevisao: Constraint = { kind: "number", integer: true };
+const cPayloadLocationId: Constraint = { kind: "number", integer: true, format: "int64" };
+const cPayloadLocationRecId: Constraint = { kind: "number", integer: true, format: "int64" };
+const cRevisao: Constraint = { kind: "number", integer: true, format: "int32" };
 const cPessoaFisica: Constraint = {
   kind: "object",
   properties: {
@@ -541,7 +541,7 @@ const cWebhookCobSolicitado: Constraint = {
 const cCobExpiracao: Constraint = {
   kind: "object",
   properties: {
-    expiracao: { kind: "number", integer: true },
+    expiracao: { kind: "number", integer: true, format: "int32" },
   },
   required: [],
   additionalProperties: true,
@@ -550,7 +550,7 @@ const cCobDataDeVencimento: Constraint = {
   kind: "object",
   properties: {
     dataDeVencimento: { kind: "string", format: "date" },
-    validadeAposVencimento: { kind: "number", integer: true },
+    validadeAposVencimento: { kind: "number", integer: true, format: "int32" },
   },
   required: ["dataDeVencimento"],
   additionalProperties: true,
@@ -578,7 +578,7 @@ const cCobVValor: Constraint = {
     multa: {
       kind: "object",
       properties: {
-        modalidade: { kind: "number", integer: true, minimum: 1, maximum: 2 },
+        modalidade: { kind: "number", integer: true, format: "int32", minimum: 1, maximum: 2 },
         valorPerc: { kind: "string", pattern: /\d{1,10}\.\d{2}/ },
       },
       required: ["modalidade", "valorPerc"],
@@ -587,7 +587,7 @@ const cCobVValor: Constraint = {
     juros: {
       kind: "object",
       properties: {
-        modalidade: { kind: "number", integer: true, minimum: 1, maximum: 8 },
+        modalidade: { kind: "number", integer: true, format: "int32", minimum: 1, maximum: 8 },
         valorPerc: { kind: "string", pattern: /\d{1,10}\.\d{2}/ },
       },
       required: ["modalidade", "valorPerc"],
@@ -596,7 +596,7 @@ const cCobVValor: Constraint = {
     abatimento: {
       kind: "object",
       properties: {
-        modalidade: { kind: "number", integer: true, minimum: 1, maximum: 2 },
+        modalidade: { kind: "number", integer: true, format: "int32", minimum: 1, maximum: 2 },
         valorPerc: { kind: "string", pattern: /\d{1,10}\.\d{2}/ },
       },
       required: ["modalidade", "valorPerc"],
@@ -608,7 +608,7 @@ const cCobVValor: Constraint = {
         {
           kind: "object",
           properties: {
-            modalidade: { kind: "number", integer: true, minimum: 1, maximum: 6 },
+            modalidade: { kind: "number", integer: true, format: "int32", minimum: 1, maximum: 6 },
           },
           required: ["modalidade"],
           additionalProperties: true,
@@ -658,7 +658,7 @@ const cCobValor: Constraint = {
   kind: "object",
   properties: {
     original: { kind: "string", pattern: /\d{1,10}\.\d{2}/ },
-    modalidadeAlteracao: { kind: "number", integer: true, minimum: 0, maximum: 1 },
+    modalidadeAlteracao: { kind: "number", integer: true, format: "int32", minimum: 0, maximum: 1 },
     retirada: {
       kind: "allOf",
       members: [
@@ -678,7 +678,13 @@ const cCobValor: Constraint = {
                   kind: "object",
                   properties: {
                     valor: { kind: "string", pattern: /\d{1,10}\.\d{2}/ },
-                    modalidadeAlteracao: { kind: "number", integer: true, minimum: 0, maximum: 1 },
+                    modalidadeAlteracao: {
+                      kind: "number",
+                      integer: true,
+                      format: "int32",
+                      minimum: 0,
+                      maximum: 1,
+                    },
                     modalidadeAgente: {
                       kind: "string",
                       enumValues: ["AGTEC", "AGTOT", "AGPSS", "AGFSS"],
@@ -699,7 +705,13 @@ const cCobValor: Constraint = {
                   kind: "object",
                   properties: {
                     valor: { kind: "string", pattern: /\d{1,10}\.\d{2}/ },
-                    modalidadeAlteracao: { kind: "number", integer: true, minimum: 0, maximum: 1 },
+                    modalidadeAlteracao: {
+                      kind: "number",
+                      integer: true,
+                      format: "int32",
+                      minimum: 0,
+                      maximum: 1,
+                    },
                     modalidadeAgente: { kind: "string", enumValues: ["AGTEC", "AGTOT"] },
                     prestadorDoServicoDeSaque: { kind: "string", pattern: /^[0-9A-Z]{8}$/ },
                   },
@@ -722,7 +734,7 @@ const cCobPayloadValor: Constraint = {
   kind: "object",
   properties: {
     original: { kind: "string", pattern: /\d{1,10}\.\d{2}/ },
-    modalidadeAlteracao: { kind: "number", integer: true, minimum: 0, maximum: 1 },
+    modalidadeAlteracao: { kind: "number", integer: true, format: "int32", minimum: 0, maximum: 1 },
     retirada: {
       kind: "allOf",
       members: [
@@ -742,7 +754,13 @@ const cCobPayloadValor: Constraint = {
                   kind: "object",
                   properties: {
                     valor: { kind: "string", pattern: /\d{1,10}\.\d{2}/ },
-                    modalidadeAlteracao: { kind: "number", integer: true, minimum: 0, maximum: 1 },
+                    modalidadeAlteracao: {
+                      kind: "number",
+                      integer: true,
+                      format: "int32",
+                      minimum: 0,
+                      maximum: 1,
+                    },
                     modalidadeAgente: {
                       kind: "string",
                       enumValues: ["AGTEC", "AGTOT", "AGPSS", "AGFSS"],
@@ -763,7 +781,13 @@ const cCobPayloadValor: Constraint = {
                   kind: "object",
                   properties: {
                     valor: { kind: "string", pattern: /\d{1,10}\.\d{2}/ },
-                    modalidadeAlteracao: { kind: "number", integer: true, minimum: 0, maximum: 1 },
+                    modalidadeAlteracao: {
+                      kind: "number",
+                      integer: true,
+                      format: "int32",
+                      minimum: 0,
+                      maximum: 1,
+                    },
                     modalidadeAgente: { kind: "string", enumValues: ["AGTEC", "AGTOT"] },
                     prestadorDoServicoDeSaque: { kind: "string", pattern: /^[0-9A-Z]{8}$/ },
                   },
@@ -2231,7 +2255,7 @@ const cCobVStatus: Constraint = {
 const cLoteCobVGerado: Constraint = {
   kind: "object",
   properties: {
-    id: { kind: "number", integer: true },
+    id: { kind: "number", integer: true, format: "int64" },
     descricao: { kind: "string" },
     criacao: { kind: "string", format: "date-time" },
     cobsv: {
@@ -2323,7 +2347,7 @@ const cCobCompleta: Constraint = {
 const cLoteCobVConsultado: Constraint = {
   kind: "object",
   properties: {
-    id: { kind: "number", integer: true },
+    id: { kind: "number", integer: true, format: "int64" },
     descricao: { kind: "string" },
     criacao: { kind: "string", format: "date-time" },
     cobsv: {

@@ -37,7 +37,7 @@ npm, `npm install pix-sdk-br` will work too.
 The SDK is ESM + CJS with bundled type declarations:
 
 ```ts
-import { PixClient, createDynamicBrCode } from "pix-sdk-br";
+import { PixClient as EsmPixClient, createDynamicBrCode } from "pix-sdk-br";
 const { PixClient } = require("pix-sdk-br");
 ```
 
@@ -61,7 +61,7 @@ type declarations for `import` and `require`.
 | Generated API surface | `src/generated/`                            | `schemas.ts` (types), `validators.ts` (one validator per schema/request body), `operations.ts` (per-operation path/query/body/response types, parameter validators, `OPERATIONS` + `paramValidators` registries), `examples.ts` (official example payloads), `contracts.ts` (OpenAPI → JSON Schema contracts for ajv), `scopes.ts` (OAuth2 scopes), `meta.ts` (provenance + errata).                                                                                                                                                                                                                                                                     |
 | Core client           | `src/client/`                               | `PixClient` with typed resource namespaces (`cob`, `cobv`, `lotecobv`, `loc`, `locrec`, `pix.devolucao`, `webhook*`, `rec`, `solicrec`, `cobr` + retentativa, `payload`) and `listAll` async iterators for every paginated list, undici transport with PFX/PEM mTLS, OAuth2 token cache (single-flight + proactive expiry), idempotent retries, timeouts/`AbortSignal`, RFC 7807 error hierarchy, client-side validation, logger hook and a pluggable `fetch` adapter.                                                                                                                                                                                   |
 | Webhooks              | `src/webhooks/`, `pix-sdk-br/webhooks/*`    | `parseWebhook(body)` with discriminated, schema-validated results for `pix`, `rec`, `cobr`, `cob` and `cobv` callbacks; Node `http`, Express and Fastify adapters (optional peers) with configurable PSP path-suffix handling.                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| Signed payload / QR   | `src/payload/`                              | `client.payload.fetchVerified(location)` fetches a location JWS and verifies RS256/ES256/PS256 with `x5u`/`jku`/`x5c` keys using Node `crypto` (chain, validity and hostname checks) before validating the typed payload. `createStaticBrCode`, `createDynamicBrCode` and `createCompositeBrCode` build the copy-paste/QR string and `parseBrCode` validates one (CRC16/CCITT-FALSE, every BCB manual vector covered).                                                                                                                                                                                                                                   |
+| Signed payload / QR   | `src/payload/`                              | `client.payload.fetch(location)` fetches a location JWS and verifies RS256/ES256/PS256 with `x5u`/`jku`/`x5c` keys using Node `crypto` (chain, validity and hostname checks) before validating the typed payload. `createStaticBrCode`, `createDynamicBrCode` and `createCompositeBrCode` build the copy-paste/QR string and `parseBrCode` validates one (CRC16/CCITT-FALSE, every BCB manual vector covered).                                                                                                                                                                                                                                           |
 | Helpers               | `src/money.ts`, `src/txid.ts`               | Safe integer-cent conversions for the API's `"10.00"` decimal strings, and spec-conformant random txid generation (`[a-zA-Z0-9]{26,35}`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | Mock Pix API          | `test/mock-server/`                         | HTTPS + mTLS server with locally generated CA/server/client certs (`node-forge`), OAuth2 client-credentials endpoint, in-memory state for every resource family (cob, cobv, lotecobv, loc, locrec, pix, devolucao, rec, solicrec, cobr, retentativa, webhooks, payload tokens), spec-schema-repaired responses, RFC 7807 errors with `violacoes`, and injectable 429/503/token faults with `Retry-After`.                                                                                                                                                                                                                                                |
 | PSP presets           | `src/presets.ts`                            | Endpoint presets only for PSPs whose production + sandbox base URLs and token URLs are confirmed in official public developer docs (source URLs and verification date in code). Currently Efí and Inter; the other five PSPs are documented with manual-configuration guidance instead of invented URLs.                                                                                                                                                                                                                                                                                                                                                 |
@@ -98,13 +98,13 @@ const params = validatePutCobTxidPath({ txid: "7978c0c97ea847e78e8849634473c1f1"
 const exampleBodies = requestBodyExamples.CobBody;
 ```
 
-Every validator is total on arbitrary input: malformed data produces `{ ok: false, issues: [...] }`
-with precise paths (`valor.retirada.saque.valor`, `pix[0].devolucoes[1].status`), never exceptions.
+For JSON input, malformed data produces `{ ok: false, issues: [...] }`
+with precise paths (`valor.retirada.saque.valor`, `pix[0].devolucoes[1].status`) and up to 100 reported issues.
 
 ### Using the client
 
 ```ts
-import { PixClient, PixApiError, PixValidationError, generateTxid, toCents } from "pix-sdk-br";
+import { PixClient, PixApiError, PixValidationError, generateTxid } from "pix-sdk-br";
 import { readFileSync } from "node:fs";
 
 const client = new PixClient({
@@ -125,13 +125,12 @@ const client = new PixClient({
 
 // A generated txid makes PUT /cob/{txid} safely idempotent.
 const txid = generateTxid();
-const cob = await client.cob.createWithTxid(txid, {
-  calendario: { expiracao: 3600 },
-  valor: { original: "37.00" },
-  chave: "5f84a4c5-c5cb-4599-9f13-7eb4d419dacc",
-});
-
 try {
+  await client.cob.createWithTxid(txid, {
+    calendario: { expiracao: 3600 },
+    valor: { original: "37.00" },
+    chave: "5f84a4c5-c5cb-4599-9f13-7eb4d419dacc",
+  });
   await client.cob.get(txid);
 } catch (error) {
   if (error instanceof PixValidationError) console.error(error.fieldPaths);
@@ -163,7 +162,8 @@ another SDK or forum post.
 | Inter | production  | `https://cdpj.partners.bancointer.com.br/pix/v2`   | `https://cdpj.partners.bancointer.com.br/oauth/v2/token`   | [Pix OpenAPI](https://developers.inter.co/redocusaurus/swagger-api-pix-automatico-yaml.yaml) + [OAuth OpenAPI](https://developers.inter.co/redocusaurus/swagger-token-yaml.yaml) `servers`                   | 2026-11-20 |
 
 ```ts
-import { isPspId, presetClientOptions, parsePspEnvironment, type PspId } from "pix-sdk-br";
+import { readFileSync } from "node:fs";
+import { PixClient, isPspId, presetClientOptions, parsePspEnvironment } from "pix-sdk-br";
 
 const psp = process.env["PIX_PSP"] ?? "efi";
 if (!isPspId(psp)) throw new Error(`unsupported PSP: ${psp}`);
@@ -194,13 +194,20 @@ endpoints. Configure them manually with the values from your developer portal:
 | Sicredi         | [Getting started — Pix](https://developers.sicredi.com.br/public/docs/getting-started-pix) | Production URLs are public, but the docs explicitly state that homologação base/token URLs are supplied by the Sicredi team on access grant. |
 
 ```ts
+import { readFileSync } from "node:fs";
+import { PixClient } from "pix-sdk-br";
+
 // Manual configuration for a PSP without a preset.
 const client = new PixClient({
   baseUrl: process.env["PIX_BASE_URL"]!,
   clientId: process.env["PIX_CLIENT_ID"]!,
   clientSecret: process.env["PIX_CLIENT_SECRET"]!,
   oauth: { tokenUrl: process.env["PIX_TOKEN_URL"]! },
-  certificate: { cert: pemCert, key: pemKey, ca: pspCa },
+  certificate: {
+    cert: readFileSync("client-cert.pem"),
+    key: readFileSync("client-key.pem"),
+    ca: readFileSync("psp-ca.pem"),
+  },
 });
 ```
 
@@ -245,8 +252,8 @@ createServer(
   }),
 ).listen(443);
 
-// Express: app.use(express.json()); app.post("/webhook", expressWebhook({ onWebhook, authorize: isMtlsAuthorized }));
-// Fastify: app.post("/webhook", fastifyWebhook({ onWebhook, authorize: isMtlsAuthorized }));
+// Express: use express.json() and mount expressWebhook on both /webhook and /webhook/pix.
+// Fastify: register the same fastifyWebhook handler on both routes.
 ```
 
 **Authentication is your responsibility.** The adapters ship with no `authorize`
@@ -323,7 +330,7 @@ console.log(copyPaste); // ends with the 6304 CRC16 field
 // Fetch the location JWS, verify its RS256/ES256/PS256 signature and schema.
 // A whole BR Code is accepted too: it is parsed and its location is used.
 // Only the API host and the hosts listed here are contacted (see "Payload-location security").
-const verified = await client.payload.fetchVerified(location!, {
+const verified = await client.payload.fetch(location!, {
   allowedLocationHosts: ["pix.psp.example"],
   trustedCa: caPem, // or allowSelfSignedRoot for local test PKI
 });
@@ -340,7 +347,7 @@ without `https://` (the BR Code stores it without a scheme); other schemes and l
 import { createCompositeBrCode, createStaticBrCode, parseBrCode } from "pix-sdk-br"; // or "pix-sdk-br/brcode": no Node.js imports, browser/edge friendly
 
 // Static code (manual §2.6): key formats of §2.5.1, txid [A-Za-z0-9]{1,25}.
-createStaticBrCode({
+const staticCode = createStaticBrCode({
   key: "+5561912345678",
   amount: "10.00",
   txid: "pedido42",
@@ -350,7 +357,7 @@ createStaticBrCode({
 });
 
 // Composite code for Pix Automático (manual §2.8): recurrence URL in field 80.
-createCompositeBrCode({
+const compositeCode = createCompositeBrCode({
   recLocation: "pix.psp.example/rec/2353c790eefb11eaadc10242ac120002",
   payment: { location: "pix.psp.example/qr/v2/8b3da2f39a4140d1a91abd93113bd441" }, // optional
   merchantName: "Minha Loja",
@@ -407,15 +414,21 @@ QR Code, so its host is untrusted input. The SDK therefore:
   `payloadLocation.maxBytes`) and aborts larger bodies with `LOCATION_FETCH_FAILED`.
 
 ```ts
+import { PixClient } from "pix-sdk-br";
+
 const client = new PixClient({
   ...options,
   payloadLocation: { maxBytes: 32 * 1024 }, // optional
 });
-await client.payload.fetchVerified("qrcodes.psp.example/v2/cobv/abc", {
+await client.payload.fetch("qrcodes.psp.example/v2/cobv/abc", {
   allowedLocationHosts: ["qrcodes.psp.example"],
   trustedCa: caPem,
 });
 ```
+
+`payload.fetch` returns the verified payload and signing metadata. Use `payload.get` to read the
+raw compact JWS. For `jku`, Pix verification requires a certificate chain, a matching thumbprint
+and a matching verification key. `fetchVerified` remains available for generic JWS verification.
 
 If you inject a custom `fetch`, it is also used for locations, but without the API dispatcher. Make
 sure your adapter does not attach a client certificate by itself, or pass a separate
@@ -528,10 +541,9 @@ implement the schema faithfully, and the test suite pins every one of those exam
 **documented known-invalid fixture** with the exact failing path (`test/examples.test.ts`) — proving the
 constraints are enforced on the spec's own data, not weakened to make examples pass.
 
-Two semantics notes, faithful to JSON Schema (and to ajv):
+Two BCB-specific validation conventions apply.
 
-- `pattern` is an **unanchored search** (`[a-zA-Z0-9]{26,35}` accepts a longer alphanumeric run);
-  the spec declares no `minLength`/`maxLength` for `TxId`.
+- Validators match patterns against the entire value. For example, a charge txid must be 26–35 alphanumeric characters.
 - `format: uri` accepts absolute URLs and relative references without control characters — the spec
   itself uses relative `location` values like `pix.example.com/qr/v2/9d36…`.
 

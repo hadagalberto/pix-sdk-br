@@ -33,8 +33,12 @@ if (!specIsCurrent()) {
   console.log("spec/openapi.yaml is missing or stale; fetching the pinned spec...");
   const result = spawnSync(process.execPath, [resolve(repoRoot, "scripts", "fetch-spec.mjs")], {
     cwd: repoRoot,
-    stdio: "inherit",
+    encoding: "utf8",
+    timeout: 25_000,
+    maxBuffer: 64 * 1024,
   });
+  if (result.stdout) process.stdout.write(result.stdout);
+  if (result.stderr) process.stderr.write(result.stderr);
   if (result.status !== 0 || !specIsCurrent()) {
     console.error(
       "error: spec/openapi.yaml could not be fetched. Run `npm run spec:fetch` once you are online, then `npm test` again.",
