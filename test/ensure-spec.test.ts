@@ -17,7 +17,6 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -32,7 +31,9 @@ afterEach(() => {
 
 /** Temp repo layout; the stub fetcher writes `fetchWrites` (or fails if null). */
 function layout(options: { spec: string | null; fetchWrites: string | null }): string {
-  const dir = mkdtempSync(join(tmpdir(), "pix-ensure-spec-"));
+  const scratch = join(ROOT, ".scratch");
+  mkdirSync(scratch, { recursive: true });
+  const dir = mkdtempSync(join(scratch, "pix-ensure-spec-"));
   dirs.push(dir);
   mkdirSync(join(dir, "scripts"));
   mkdirSync(join(dir, "spec"));
@@ -51,6 +52,8 @@ function run(dir: string) {
   return spawnSync(process.execPath, [join(dir, "scripts/ensure-spec.mjs")], {
     cwd: dir,
     encoding: "utf8",
+    timeout: 10_000,
+    maxBuffer: 64 * 1024,
   });
 }
 

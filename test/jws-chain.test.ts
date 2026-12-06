@@ -278,6 +278,30 @@ async function expectFailure(
 // ---------------------------------------------------------------------------
 
 describe("verifyJws — chain CA flags, keyUsage and pathLen (review PoC)", () => {
+  it("ignores a noncritical private extension but rejects the same critical extension", async () => {
+    const pki = attackPki();
+    const options = { trustedCa: pemOf(pki.root), expectedHostname: "pix.psp.example" };
+    const signingKeys = generateKeys();
+    const chain = (critical: boolean) => [
+      issueCert({
+        keys: signingKeys,
+        issuer: pki.root,
+        subject: "pix.psp.example",
+        serial: critical ? "22" : "23",
+        extensions: [
+          ...LEAF_EXTENSIONS,
+          { id: "1.3.6.1.4.1.32473.1", critical, value: "\x05\x00" },
+        ],
+      }),
+      pki.root,
+    ];
+    // RFC 5280 §§4.2 and 6.1.3: an unrecognized critical extension must fail.
+    await expect(verifyJws(x5cJws(chain(false)), options)).resolves.toMatchObject({
+      payloadKind: "cob",
+    });
+    await expectFailure("CERT_CHAIN_INVALID", verifyJws(x5cJws(chain(true)), options), /critical/);
+  });
+
   it("REJECTS a forged chain signed by a non-CA end-entity cert from the trusted CA", async () => {
     const pki = attackPki();
     // PoC: [forged CN=pix.psp.example, attacker leaf cA=false, trusted root].

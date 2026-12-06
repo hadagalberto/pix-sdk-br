@@ -18,6 +18,8 @@ export interface CertificateExtensions {
   readonly pathLen: number | undefined;
   /** Decoded Key Usage bit names; `undefined` when the extension is absent. */
   readonly keyUsage: ReadonlySet<string> | undefined;
+  /** A critical extension whose semantics the verifier does not implement. */
+  readonly hasUnsupportedCriticalExtension: boolean;
 }
 
 interface Tlv {
@@ -83,7 +85,10 @@ function content(bytes: Buffer, tlv: Tlv): Buffer {
   return bytes.subarray(tlv.start, tlv.end);
 }
 
-function parseBasicConstraints(bytes: Buffer, value: Tlv): Omit<CertificateExtensions, "keyUsage"> {
+function parseBasicConstraints(
+  bytes: Buffer,
+  value: Tlv,
+): Pick<CertificateExtensions, "ca" | "pathLen"> {
   // extnValue is an OCTET STRING wrapping the DER of `BasicConstraints ::=
   // SEQUENCE { cA BOOLEAN DEFAULT FALSE, pathLenConstraint INTEGER OPTIONAL }`.
   const sequence = children(bytes, value)[0];
@@ -199,7 +204,12 @@ const cache = new WeakMap<X509Certificate, CertificateExtensions>();
 export function readCertificateExtensions(certificate: X509Certificate): CertificateExtensions {
   const cached = cache.get(certificate);
   if (cached !== undefined) return cached;
-  const empty: CertificateExtensions = { ca: false, pathLen: undefined, keyUsage: undefined };
+  const empty: CertificateExtensions = {
+    ca: false,
+    pathLen: undefined,
+    keyUsage: undefined,
+    hasUnsupportedCriticalExtension: false,
+  };
   const bytes = Buffer.from(certificate.raw);
   const certificateTlv = readTlv(bytes, 0);
   if (certificateTlv?.tag !== 0x30) {
@@ -235,7 +245,13 @@ export function readCertificateExtensions(certificate: X509Certificate): Certifi
       const basicConstraints = parseBasicConstraints(bytes, value);
       result = { ...result, ...basicConstraints };
     } else if (oidBytes.equals(KEY_USAGE_OID)) {
-      result = { ...result, keyUsage: parseKeyUsage(bytes, value) };
+      // An invalid key usage extension is present but authorizes no operations.
+      result = { ...result, keyUsage: parseKeyUsage(bytes, value) ?? new Set<string>() };
+    } else if (
+      oidBytes.toString("hex") !== "551d11" &&
+      parts.some((part) => part.tag === 0x01 && bytes[part.start] !== 0)
+    ) {
+      result = { ...result, hasUnsupportedCriticalExtension: true };
     }
   }
   cache.set(certificate, result);

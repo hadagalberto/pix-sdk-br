@@ -17,6 +17,7 @@ import type { IncomingMessage } from "node:http";
 import {
   DEFAULT_MAX_BODY_BYTES,
   handleWebhookRequest,
+  notifyWebhookError,
   readRawBody,
   WebhookBodyTooLargeError,
 } from "./http.js";
@@ -66,7 +67,7 @@ export function fastifyWebhook(options: WebhookHandlerOptions): FastifyWebhookHa
       });
       return reply.code(outcome.status).send(outcome.body);
     } catch (error) {
-      options.onError?.(error, {
+      notifyWebhookError(options, error, {
         method: request.method,
         path: request.url.split(/[?#]/, 1)[0] ?? "/",
         suffix: undefined,

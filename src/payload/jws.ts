@@ -11,12 +11,15 @@
 
 import {
   constants,
+  createHash,
   createPublicKey,
   verify as cryptoVerify,
   X509Certificate,
   type KeyObject,
 } from "node:crypto";
 import { fetch as undiciFetch } from "undici";
+import { isIP } from "node:net";
+import { waitForSignal } from "../client/signal.js";
 import type { TlsData } from "../client/types.js";
 import { readCertificateExtensions } from "./certificate-extensions.js";
 import { PixJwsError } from "./errors.js";
@@ -129,6 +132,7 @@ const BASE64URL_RE = /^[A-Za-z0-9_-]+$/;
 const PEM_CERTIFICATE_RE = /-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/g;
 const DEFAULT_MAX_KEY_BYTES = 1024 * 1024;
 const DEFAULT_TIMEOUT_MS = 10_000;
+const MAX_COMPACT_LENGTH = 2 * 1024 * 1024;
 
 const defaultKeyFetch: JwsFetch = async (url, init) => {
   // Redirects are refused outright: following one would let an attacker-named
@@ -151,7 +155,11 @@ function decodeBase64Url(segment: string, label: string): Buffer {
   if (!BASE64URL_RE.test(segment)) {
     fail("INVALID_BASE64URL", `JWS ${label} is not valid base64url`);
   }
-  return Buffer.from(segment, "base64url");
+  const decoded = Buffer.from(segment, "base64url");
+  if (decoded.toString("base64url") !== segment) {
+    fail("INVALID_BASE64URL", `JWS ${label} is not canonical base64url`);
+  }
+  return decoded;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -167,14 +175,23 @@ function optionalString(record: Record<string, unknown>, key: string): string | 
   return value;
 }
 
-function parseHeader(bytes: Buffer): JwsHeader {
+function parseHeader(bytes: Buffer): {
+  header: JwsHeader;
+  parameters: Readonly<Record<string, unknown>>;
+} {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(bytes.toString("utf8")) as unknown;
+    parsed = JSON.parse(
+      new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes),
+    ) as unknown;
   } catch {
     fail("INVALID_HEADER", "JWS header is not valid JSON");
   }
   if (!isRecord(parsed)) fail("INVALID_HEADER", "JWS header must be a JSON object");
+  // Neither RFC 7797's unencoded payload nor other critical extensions are supported.
+  if (parsed["crit"] !== undefined || parsed["b64"] !== undefined) {
+    fail("INVALID_HEADER", "JWS uses unsupported critical header parameters");
+  }
   const alg = parsed["alg"];
   if (typeof alg !== "string" || !SUPPORTED_ALGORITHMS.includes(alg as JwsAlgorithm)) {
     fail("UNSUPPORTED_ALG", `unsupported JWS algorithm ${JSON.stringify(alg)}`);
@@ -188,12 +205,15 @@ function parseHeader(bytes: Buffer): JwsHeader {
     x5c = x5cValue as string[];
   }
   return {
-    alg: alg as JwsAlgorithm,
-    typ: optionalString(parsed, "typ"),
-    kid: optionalString(parsed, "kid"),
-    x5u: optionalString(parsed, "x5u"),
-    jku: optionalString(parsed, "jku"),
-    x5c,
+    header: {
+      alg: alg as JwsAlgorithm,
+      typ: optionalString(parsed, "typ"),
+      kid: optionalString(parsed, "kid"),
+      x5u: optionalString(parsed, "x5u"),
+      jku: optionalString(parsed, "jku"),
+      x5c,
+    },
+    parameters: parsed,
   };
 }
 
@@ -203,6 +223,9 @@ function parseUrl(value: string, label: string, options: JwsVerifyOptions = {}):
     url = new URL(value);
   } catch {
     fail("KEY_FETCH_FAILED", `${label} is not an absolute URL: ${JSON.stringify(value)}`);
+  }
+  if (url.username !== "" || url.password !== "" || url.hash !== "") {
+    fail("INSECURE_KEY_URL", `${label} must not contain credentials or a fragment`);
   }
   if (url.protocol === "https:") return url;
   if (url.protocol === "http:") {
@@ -274,12 +297,21 @@ async function readBounded(response: JwsFetchResponse, maxBytes: number): Promis
 async function fetchKeyDocument(url: URL, options: JwsVerifyOptions): Promise<string> {
   const target = url.toString();
   const fetcher = options.keyFetch ?? defaultKeyFetch;
-  const timeout = AbortSignal.timeout(options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+  const maxBytes = options.maxKeyBytes ?? DEFAULT_MAX_KEY_BYTES;
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) {
+    fail("KEY_FETCH_FAILED", "maxKeyBytes must be a positive safe integer");
+  }
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 0 || timeoutMs > 2_147_483_647) {
+    fail("KEY_FETCH_FAILED", "timeoutMs must be a valid Node timer delay");
+  }
+  const timeout = AbortSignal.timeout(timeoutMs);
   const signal =
     options.signal === undefined ? timeout : AbortSignal.any([options.signal, timeout]);
   let response: JwsFetchResponse;
   try {
-    response = await fetcher(target, { signal, redirect: "error" });
+    signal.throwIfAborted();
+    response = await waitForSignal(signal, () => fetcher(target, { signal, redirect: "error" }));
   } catch (error) {
     fail(
       "KEY_FETCH_FAILED",
@@ -296,9 +328,9 @@ async function fetchKeyDocument(url: URL, options: JwsVerifyOptions): Promise<st
       `key document ${JSON.stringify(target)} returned HTTP ${String(response.status)}`,
     );
   }
-  if (response.url !== undefined) {
+  if (response.url !== undefined && response.url !== "") {
     const finalUrl = parseUrl(response.url, "key document final URL", options);
-    if (finalUrl.hostname.toLowerCase() !== url.hostname.toLowerCase()) {
+    if (finalUrl.href !== url.href) {
       fail(
         "KEY_URL_REDIRECT",
         `key document redirected from ${url.hostname} to ${finalUrl.hostname}`,
@@ -306,7 +338,9 @@ async function fetchKeyDocument(url: URL, options: JwsVerifyOptions): Promise<st
     }
   }
   try {
-    return await readBounded(response, options.maxKeyBytes ?? DEFAULT_MAX_KEY_BYTES);
+    const text = await waitForSignal(signal, () => readBounded(response, maxBytes));
+    signal.throwIfAborted();
+    return text;
   } catch (error) {
     if (error instanceof PixJwsError) throw error;
     fail(
@@ -343,6 +377,10 @@ function trustedAuthorities(
 function checkValidity(chain: readonly X509Certificate[], options: JwsVerifyOptions): void {
   const now = options.now?.() ?? new Date();
   for (const certificate of chain) {
+    if (readCertificateExtensions(certificate).hasUnsupportedCriticalExtension) {
+      // RFC 5280 §§4.2 and 6.1.3: a pending critical extension fails validation.
+      fail("CERT_CHAIN_INVALID", "certificate contains an unsupported critical extension");
+    }
     const notBefore = new Date(certificate.validFrom);
     const notAfter = new Date(certificate.validTo);
     if (now < notBefore) {
@@ -391,6 +429,9 @@ function verifyChain(chain: readonly X509Certificate[], options: JwsVerifyOption
     if (issuerExtensions.keyUsage !== undefined && !issuerExtensions.keyUsage.has("keyCertSign")) {
       fail("CERT_CHAIN_INVALID", `issuer at index ${String(index + 1)} lacks keyUsage keyCertSign`);
     }
+    if (!child.checkIssued(parent)) {
+      fail("CERT_CHAIN_INVALID", `certificate at index ${String(index)} has a mismatched issuer`);
+    }
     if (issuerExtensions.pathLen !== undefined && index > issuerExtensions.pathLen) {
       fail(
         "CERT_CHAIN_INVALID",
@@ -405,9 +446,9 @@ function verifyChain(chain: readonly X509Certificate[], options: JwsVerifyOption
 
   if (authorities.length > 0) {
     const matched = authorities.find((ca) => {
-      if (ca.fingerprint === root.fingerprint) return true;
+      if (ca.fingerprint256 === root.fingerprint256) return true;
       try {
-        return root.verify(ca.publicKey);
+        return root.checkIssued(ca) && root.verify(ca.publicKey);
       } catch {
         return false;
       }
@@ -418,8 +459,14 @@ function verifyChain(chain: readonly X509Certificate[], options: JwsVerifyOption
     // The trust anchor may be outside the chain (the common case). Its
     // pathLenConstraint still bounds the number of intermediate CAs sent.
     const anchorExtensions = readCertificateExtensions(matched);
+    if (
+      !anchorExtensions.ca ||
+      (anchorExtensions.keyUsage !== undefined && !anchorExtensions.keyUsage.has("keyCertSign"))
+    ) {
+      fail("CERT_CHAIN_INVALID", "trusted issuer is not a certificate-signing CA");
+    }
     const intermediatesBelowAnchor =
-      matched.fingerprint === root.fingerprint ? chain.length - 2 : chain.length - 1;
+      matched.fingerprint256 === root.fingerprint256 ? chain.length - 2 : chain.length - 1;
     if (
       anchorExtensions.pathLen !== undefined &&
       intermediatesBelowAnchor > anchorExtensions.pathLen
@@ -432,7 +479,7 @@ function verifyChain(chain: readonly X509Certificate[], options: JwsVerifyOption
   } else if (options.allowSelfSignedRoot === true) {
     let selfSigned = false;
     try {
-      selfSigned = root.verify(root.publicKey);
+      selfSigned = root.checkIssued(root) && root.verify(root.publicKey);
     } catch {
       selfSigned = false;
     }
@@ -457,7 +504,11 @@ function checkCertificateHost(certificate: X509Certificate, hostnames: readonly 
   for (const hostname of hostnames) {
     let matches = false;
     try {
-      matches = certificate.checkHost(hostname) !== undefined;
+      const host = hostname.replace(/^\[|\]$/g, "");
+      matches =
+        (isIP(host) === 0
+          ? certificate.checkHost(host, { wildcards: false })
+          : certificate.checkIP(host)) !== undefined;
     } catch {
       matches = false;
     }
@@ -495,6 +546,8 @@ function certificateChain(kind: "x5u" | "x5c", pemText: string): X509Certificate
 async function resolveKey(
   header: JwsHeader,
   options: JwsVerifyOptions,
+  requirePixCertificate: boolean,
+  protectedHeader: Readonly<Record<string, unknown>>,
 ): Promise<{ readonly key: KeyObject; readonly source: JwsKeySource }> {
   if (header.x5u !== undefined) {
     const url = parseUrl(header.x5u, "x5u", options);
@@ -518,20 +571,21 @@ async function resolveKey(
     const url = parseUrl(header.jku, "jku", options);
     assertKeyUrlTrusted(url, options, "jku");
     const text = await fetchKeyDocument(url, options);
-    const key = keyFromJwkSet(text, header);
+    const { key, certificate } = keyFromJwkSet(
+      text,
+      header,
+      protectedHeader,
+      options,
+      requirePixCertificate,
+    );
     return {
       key,
-      source: { kind: "jku", url: url.toString(), certificate: undefined, keyId: header.kid },
+      source: { kind: "jku", url: url.toString(), certificate, keyId: header.kid },
     };
   }
 
   if (header.x5c !== undefined && header.x5c.length > 0) {
-    let chain: X509Certificate[];
-    try {
-      chain = header.x5c.map((entry) => new X509Certificate(Buffer.from(entry, "base64")));
-    } catch (error) {
-      fail("INVALID_KEY", "x5c contains an invalid X.509 certificate", String(error));
-    }
+    const chain = decodeCertificateChain(header.x5c);
     const hostnames = collectHostnames(options);
     if (hostnames.length === 0 && options.skipHostnameCheck !== true) {
       // Embedded x5c chains have no key URL to bind the certificate to. Without
@@ -552,7 +606,13 @@ async function resolveKey(
   fail("MISSING_KEY_SOURCE", "JWS header must provide x5u, jku or x5c to locate the signing key");
 }
 
-function keyFromJwkSet(text: string, header: JwsHeader): KeyObject {
+function keyFromJwkSet(
+  text: string,
+  header: JwsHeader,
+  protectedHeader: Readonly<Record<string, unknown>>,
+  options: JwsVerifyOptions,
+  requirePixCertificate: boolean,
+): { key: KeyObject; certificate: X509Certificate | undefined } {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text) as unknown;
@@ -577,14 +637,71 @@ function keyFromJwkSet(text: string, header: JwsHeader): KeyObject {
     candidates = candidates.filter((jwk) => jwk["kid"] === header.kid);
   }
   const selected = candidates[0];
-  if (selected === undefined) {
-    fail("INVALID_KEY", "jku document has no usable signing key for this JWS header");
+  if (selected === undefined || candidates.length !== 1) {
+    fail("INVALID_KEY", "jku document must identify exactly one usable signing key");
   }
+  let key: KeyObject;
   try {
-    return createPublicKey({ key: selected as never, format: "jwk" });
+    key = createPublicKey({ key: selected as never, format: "jwk" });
   } catch (error) {
     fail("INVALID_KEY", "jku key is not a valid public JWK", String(error));
   }
+  if (selected["x5c"] === undefined && !requirePixCertificate && options.trustedCa === undefined) {
+    return { key, certificate: undefined };
+  }
+  if (
+    requirePixCertificate &&
+    (!header.kid || !Array.isArray(selected["key_ops"]) || !selected["key_ops"].includes("verify"))
+  ) {
+    fail("INVALID_KEY", "Pix JWK must identify a key authorized for verification");
+  }
+  const chain = decodeCertificateChain(selected["x5c"]);
+  const root = chain.at(-1);
+  if (requirePixCertificate && (chain.length < 2 || !root?.checkIssued(root))) {
+    fail("CERT_CHAIN_INVALID", "Pix JWK requires a complete certificate chain including the root");
+  }
+  const certificate = firstCertificate(chain, "JWK x5c");
+  const certificateKey = verifyChain(chain, options);
+  if (!key.equals(certificateKey)) {
+    fail("INVALID_KEY", "JWK public key does not match its signing certificate");
+  }
+  const thumbprints = [
+    ["x5t#S256", "sha256"],
+    ["x5t", "sha1"],
+  ] as const;
+  let hasThumbprint = false;
+  for (const [field, algorithm] of thumbprints) {
+    if (protectedHeader[field] === undefined && selected[field] === undefined) continue;
+    const expected = createHash(algorithm).update(certificate.raw).digest("base64url");
+    if (protectedHeader[field] !== expected || selected[field] !== expected) {
+      fail("INVALID_KEY", "JWS and JWK thumbprints must identify the signing certificate");
+    }
+    hasThumbprint = true;
+  }
+  if (
+    requirePixCertificate &&
+    (!hasThumbprint || !readCertificateExtensions(certificate).keyUsage?.has("digitalSignature"))
+  ) {
+    fail("INVALID_KEY", "Pix JWK requires a certificate thumbprint and digitalSignature key usage");
+  }
+  return { key: certificateKey, certificate };
+}
+
+function decodeCertificateChain(value: unknown): X509Certificate[] {
+  if (!Array.isArray(value) || value.length === 0) {
+    fail("INVALID_KEY", "x5c must contain a non-empty certificate chain");
+  }
+  return value.map((entry: unknown) => {
+    if (typeof entry !== "string") fail("INVALID_KEY", "x5c entries must be base64 strings");
+    try {
+      const bytes = Buffer.from(entry, "base64");
+      if (bytes.toString("base64") !== entry)
+        fail("INVALID_KEY", "x5c entry is not canonical base64");
+      return new X509Certificate(bytes);
+    } catch {
+      fail("INVALID_KEY", "x5c contains an invalid X.509 certificate");
+    }
+  });
 }
 
 function verifySignature(
@@ -663,7 +780,9 @@ function parsePayload(
 ): { readonly payload: unknown; readonly kind: PayloadSchema | undefined } {
   let value: unknown;
   try {
-    value = JSON.parse(bytes.toString("utf8")) as unknown;
+    value = JSON.parse(
+      new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes),
+    ) as unknown;
   } catch {
     fail("INVALID_PAYLOAD", "JWS payload is not valid JSON");
   }
@@ -699,6 +818,25 @@ export async function verifyJws<T = unknown>(
   jws: string,
   options: JwsVerifyOptions = {},
 ): Promise<VerifiedJws<T>> {
+  return verifyCompactJws(jws, options, false);
+}
+
+/** Verifies a Pix dynamic QR JWS, including the SFN certificate-backed JWK profile. */
+export async function verifyPixJws<T>(
+  jws: string,
+  options: JwsVerifyOptions,
+): Promise<VerifiedJws<T>> {
+  return verifyCompactJws(jws, options, true);
+}
+
+async function verifyCompactJws<T>(
+  jws: string,
+  options: JwsVerifyOptions,
+  requirePixCertificate: boolean,
+): Promise<VerifiedJws<T>> {
+  if (typeof jws !== "string" || jws.length > MAX_COMPACT_LENGTH) {
+    fail("INVALID_COMPACT", "JWS must be text within the compact size limit");
+  }
   const compact = jws.trim();
   const segments = compact.split(".");
   if (segments.length !== 3 || segments.some((segment) => segment === "")) {
@@ -707,11 +845,10 @@ export async function verifyJws<T = unknown>(
   const [headerSegment, payloadSegment, signatureSegment] = segments as [string, string, string];
 
   const headerBytes = decodeBase64Url(headerSegment, "header");
+  const { header, parameters } = parseHeader(headerBytes);
   const payloadBytes = decodeBase64Url(payloadSegment, "payload");
   const signature = decodeBase64Url(signatureSegment, "signature");
-  const header = parseHeader(headerBytes);
-
-  const { key, source } = await resolveKey(header, options);
+  const { key, source } = await resolveKey(header, options, requirePixCertificate, parameters);
   const signingInput = Buffer.from(`${headerSegment}.${payloadSegment}`, "ascii");
   verifySignature(header.alg, signingInput, signature, key);
 

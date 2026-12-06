@@ -6,9 +6,10 @@ import { startMockServer, type MockServer } from "./mock-server/server.js";
 
 let server: MockServer;
 let agent: Agent;
+let time = 0;
 
 beforeAll(async () => {
-  server = await startMockServer({ tokenExpiresIn: 60 });
+  server = await startMockServer({ tokenExpiresIn: 60, clock: () => time });
   agent = new Agent({
     connect: {
       cert: server.certificates.clientCertPem,
@@ -34,6 +35,12 @@ function tokenRequest(): Promise<Awaited<ReturnType<typeof undiciRequest>>> {
     },
     body: "grant_type=client_credentials&scope=cob.read",
   });
+}
+
+async function bearerHeader(): Promise<{ authorization: string }> {
+  const response = await tokenRequest();
+  const token = (await response.body.json()) as { access_token: string };
+  return { authorization: `Bearer ${token.access_token}` };
 }
 
 describe("mock server PKI", () => {
@@ -99,6 +106,24 @@ describe("OAuth endpoint", () => {
 });
 
 describe("API routes and faults", () => {
+  it("rejects tokens that were never issued or have expired", async () => {
+    // RFC 6750 §§2.1 and 3.1: the issued bearer is accepted until expiration.
+    const ask = async (headers: { authorization: string }) => {
+      const response = await undiciRequest(`${server.baseUrl}/cob`, {
+        method: "GET",
+        dispatcher: agent,
+        headers,
+      });
+      await response.body.text();
+      return response.statusCode;
+    };
+    const issued = await bearerHeader();
+    expect(await ask({ authorization: "Bearer unknown" })).toBe(401);
+    time += 59_999;
+    expect(await ask(issued)).toBe(200);
+    time += 1;
+    expect(await ask(issued)).toBe(401);
+  });
   it("requires a bearer token on API routes", async () => {
     const response = await undiciRequest(`${server.baseUrl}/cob`, {
       method: "GET",
@@ -112,7 +137,7 @@ describe("API routes and faults", () => {
 
   it("injects a 429 with Retry-After and consumes it once", async () => {
     server.faults.enqueueApiFault({ status: 429, retryAfterSeconds: 2 });
-    const headers = { authorization: "Bearer mock-token" };
+    const headers = await bearerHeader();
     const first = await undiciRequest(`${server.baseUrl}/cob`, {
       method: "GET",
       dispatcher: agent,
@@ -139,11 +164,12 @@ describe("API routes and faults", () => {
   });
 
   it("returns 404 for an unknown path and records requests", async () => {
+    const headers = await bearerHeader();
     const before = server.requests.length;
     const response = await undiciRequest(`${server.baseUrl}/definitely/not-a-route`, {
       method: "GET",
       dispatcher: agent,
-      headers: { authorization: "Bearer mock-token" },
+      headers,
     });
     expect(response.statusCode).toBe(404);
     await response.body.text();

@@ -4,7 +4,8 @@
  * cents so no binary floating point accumulates in stored values.
  */
 
-const DECIMAL_RE = /^(\d{1,12})\.(\d{2})$/;
+const DECIMAL_RE = /^(\d+)\.(\d{2})$/;
+const REAIS_RE = /^([+-]?)(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/;
 
 /** Parses a Pix decimal string into integer cents. */
 export function toCents(value: string): number {
@@ -17,7 +18,7 @@ export function toCents(value: string): number {
   if (reaisText === undefined || centsText === undefined) {
     throw new TypeError("invalid Pix money value");
   }
-  const total = Number(reaisText) * 100 + Number(centsText);
+  const total = Number(reaisText + centsText);
   if (!Number.isSafeInteger(total)) {
     throw new RangeError(`Pix money value ${JSON.stringify(value)} exceeds the safe integer range`);
   }
@@ -45,7 +46,23 @@ export function fromReais(value: number | string): string {
   if (!Number.isFinite(numeric)) {
     throw new TypeError("money value must be a finite number");
   }
-  const cents = Math.round((numeric + Number.EPSILON) * 100);
+  const text = typeof value === "string" ? value.trim() : String(value);
+  // Work in decimal so binary normalization cannot move a half-cent across
+  // the rounding boundary. Preserve Math.round's ties toward positive infinity.
+  const [, sign, whole = "", fraction = "", exponent = "0"] =
+    REAIS_RE.exec(text) ?? REAIS_RE.exec(String(numeric)) ?? [];
+  const digits = whole + fraction;
+  const significant = digits.replace(/^0+/, "");
+  if (significant === "") return "0.00";
+  const position = whole.length + Number(exponent) + 2 - (digits.length - significant.length);
+  if (position > 16) throw new RangeError("money value exceeds the safe integer range");
+  if (position < 0) return "0.00";
+  const magnitude = Number(significant.slice(0, position).padEnd(position, "0"));
+  const remainder = significant[position] ?? "0";
+  const roundUp =
+    remainder > "5" ||
+    (remainder === "5" && (sign !== "-" || /[1-9]/.test(significant.slice(position + 1))));
+  const cents = (sign === "-" ? -1 : 1) * (magnitude + Number(roundUp));
   if (!Number.isSafeInteger(cents)) {
     throw new RangeError("money value exceeds the safe integer range");
   }

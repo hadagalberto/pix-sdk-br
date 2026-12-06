@@ -44,7 +44,6 @@ const KNOWN_SCHEMA_KEYS: ReadonlySet<string> = new Set([
 ]);
 
 const STRING_FORMATS: ReadonlySet<string> = new Set(["date", "date-time", "uri", "int64"]);
-const NUMBER_FORMATS: ReadonlySet<string> = new Set(["int32", "int64"]);
 
 export interface IrCompiler {
   /** All named constraints, in registration order. */
@@ -144,7 +143,7 @@ export function createCompiler(
 
     // ---------------------------------------------------------------- numbers
     if (schema.type === "integer" || schema.type === "number") {
-      if (schema.format !== undefined && !NUMBER_FORMATS.has(schema.format)) {
+      if (schema.format !== undefined && schema.format !== "int32" && schema.format !== "int64") {
         throw new SpecError(`unsupported number format "${schema.format}"`, location);
       }
       if (schema.enum !== undefined) {
@@ -153,6 +152,7 @@ export function createCompiler(
       return {
         kind: "number",
         ...(schema.type === "integer" && { integer: true }),
+        ...(schema.format !== undefined && { format: schema.format }),
         ...(schema.minimum !== undefined && { minimum: schema.minimum }),
         ...(schema.maximum !== undefined && { maximum: schema.maximum }),
       };

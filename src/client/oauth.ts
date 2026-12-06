@@ -61,6 +61,7 @@ export class OAuthTokenProvider {
 
   /** Returns a valid access token, refreshing it when needed. */
   async getToken(signal?: AbortSignal): Promise<string> {
+    if (signal?.aborted === true) throw callerAbort(signal);
     const cached = this.cached;
     if (cached !== undefined && this.now() < cached.expiresAt) return cached.token;
 
@@ -125,14 +126,19 @@ export class OAuthTokenProvider {
     const body = new URLSearchParams({ grant_type: "client_credentials" });
     if (scopes.length > 0) body.set("scope", scopes.join(" "));
 
-    const basic = Buffer.from(`${clientId}:${clientSecret}`, "utf8").toString("base64");
+    // RFC 6749 §2.3.1: form-encode each credential before joining them with ":".
+    const basic = Buffer.from(`${formEncode(clientId)}:${formEncode(clientSecret)}`).toString(
+      "base64",
+    );
     const headers: Record<string, string> = {
       accept: "application/json",
       "content-type": "application/x-www-form-urlencoded",
       authorization: `Basic ${basic}`,
     };
 
-    logger.debug("oauth token refresh started", { tokenUrl, scopeCount: scopes.length });
+    const target = URL.parse(tokenUrl);
+    const logUrl = target === null ? undefined : target.origin + target.pathname;
+    logger.debug("oauth token refresh started", { tokenUrl: logUrl, scopeCount: scopes.length });
     const handle = withTimeout(signal, timeoutMs);
     let response;
     try {
@@ -140,10 +146,12 @@ export class OAuthTokenProvider {
         tokenUrl,
         { method: "POST", headers, body: body.toString(), signal: handle.signal },
         {
+          maxBytes: 1024 * 1024,
           ...(this.config.fetch === undefined ? {} : { fetch: this.config.fetch }),
           ...(this.config.dispatcher === undefined ? {} : { dispatcher: this.config.dispatcher }),
         },
       );
+      handle.signal.throwIfAborted();
     } catch (cause) {
       if (handle.timedOut()) {
         throw new PixAuthError(`Token endpoint timed out after ${String(timeoutMs)}ms`, tokenUrl, {
@@ -180,14 +188,22 @@ export class OAuthTokenProvider {
     if (typeof token !== "string" || token === "") {
       throw new PixAuthError("Token response is missing a non-empty access_token", tokenUrl);
     }
-    if (typeof expiresIn !== "number" || !Number.isFinite(expiresIn) || expiresIn <= 0) {
+    const lifetimeMs = typeof expiresIn === "number" ? expiresIn * 1000 : NaN;
+    if (
+      expiresIn !== undefined &&
+      (!Number.isFinite(lifetimeMs) || lifetimeMs <= 0 || lifetimeMs > Number.MAX_SAFE_INTEGER)
+    ) {
       throw new PixAuthError("Token response has an invalid expires_in", tokenUrl);
     }
 
-    const lifetime = Math.max(0, expiresIn * 1000 - this.config.refreshSkewMs);
-    this.cached = { token, expiresAt: this.now() + lifetime };
+    // RFC 6749 §5.1 only recommends expires_in. Without a known lifetime,
+    // share the current refresh but do not reuse the token on a later request.
+    if (expiresIn !== undefined) {
+      const skew = Math.min(this.config.refreshSkewMs, lifetimeMs / 2);
+      this.cached = { token, expiresAt: this.now() + lifetimeMs - skew };
+    }
     logger.info("oauth token acquired", {
-      tokenUrl,
+      tokenUrl: logUrl,
       expiresIn,
       proactiveRefreshMs: this.config.refreshSkewMs,
     });
@@ -197,6 +213,10 @@ export class OAuthTokenProvider {
 
 function callerAbort(signal: AbortSignal): PixAbortError {
   return new PixAbortError("Token refresh aborted by caller", { cause: signal.reason });
+}
+
+function formEncode(value: string): string {
+  return new URLSearchParams({ value }).toString().slice("value=".length);
 }
 
 function errorMessage(cause: unknown): string {
