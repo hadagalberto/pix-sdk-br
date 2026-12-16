@@ -6,6 +6,16 @@ All notable changes to this project are documented here. Format follows
 
 ## [Unreleased]
 
+### Independent audit
+
+- `client.payload.fetch(location)` now verifies the signature and payload schema as specified.
+  Use `client.payload.get(location)` to retrieve the raw JWS. Pix JWK Set verification binds the
+  selected key and thumbprint to a validated certificate chain.
+- Fixed OAuth credential encoding, token reuse and cancellation, uppercase methods for fetch
+  adapters, pagination starting pages, integer bounds, and decimal rounding.
+- Hardened malformed input handling for JWS, BR Codes, validators, and problem responses. Both
+  README variants now have executable examples, including the Fastify webhook suffix.
+
 Improvement round of 2026-12-03. Item numbers refer to `docs/IMPROVEMENTS-2026-12.md`.
 
 ### Security

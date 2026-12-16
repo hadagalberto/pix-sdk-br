@@ -89,7 +89,8 @@ describe("pagination async iterators", () => {
 
   it("walks pages of loc, locrec, pix, rec and cobr lists", async () => {
     await client.loc.create(bodyOf("PayloadLocationBody"));
-    await client.locrec.create({});
+    // Pinned BCB OpenAPI POST /locrec is a bodyless POST.
+    await client.locrec.create();
     await client.pix.get("a".repeat(32));
     await client.rec.create(bodyOf("RecBody"));
     await client.cobr.createWithTxid(generateTxid(), bodyOf("CobRBody"));
@@ -141,7 +142,7 @@ describe("payload location dispatch", () => {
     await urlClient.close();
 
     server.reset();
-    await client.payload.fetch("bare-token");
+    await client.payload.get("bare-token");
     expect(server.exchanges.map((exchange) => exchange.operation)).toEqual([
       "GetPixUrlAccessToken",
     ]);

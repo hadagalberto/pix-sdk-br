@@ -64,7 +64,8 @@ describe("handleWebhookRequest (shared pipeline)", () => {
       body: "",
       options: options(onWebhook),
     });
-    expect(outcome).toMatchObject({ matched: false, status: 405 });
+    // /hooks matched. Express must handle the method rejection on this route.
+    expect(outcome).toMatchObject({ matched: true, status: 405 });
     expect(onWebhook).not.toHaveBeenCalled();
   });
 
@@ -212,6 +213,7 @@ describe("Node http adapter (live server)", () => {
       body: "x".repeat(1024 * 1024 + 10),
     });
     expect(response.status).toBe(413);
+    expect(response.headers.get("connection")).toBe("close");
   });
 
   it("returns 500 when a path hook rejects", async () => {
@@ -269,6 +271,30 @@ describe("Express adapter", () => {
       expect(state).toMatchObject({ status: 200, body: { received: true, kind: "pix" } });
     });
   });
+
+  it.each([
+    { method: "POST", authorize: false, status: 401 },
+    { method: "GET", authorize: true, status: 405 },
+  ])(
+    "handles $status on a matched route instead of calling next",
+    ({ method, authorize, status }) => {
+      const next = vi.fn();
+      const onWebhook = vi.fn();
+      const { res, state } = reply();
+      // The exact /hooks route exists. Auth and HTTP verb rejections belong to
+      // that route; Express next() is reserved for unmatched paths.
+      expressWebhook({ onWebhook, authorize: () => authorize, path: { basePath: "/hooks" } })(
+        { method, url: "/hooks", body: JSON.parse(pixBody) as unknown },
+        res,
+        next,
+      );
+      return vi.waitFor(() => {
+        expect(state.status).toBe(status);
+        expect(next).not.toHaveBeenCalled();
+        expect(onWebhook).not.toHaveBeenCalled();
+      });
+    },
+  );
 
   it("calls next() for an unmatched path", () => {
     const next = vi.fn();

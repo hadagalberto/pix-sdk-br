@@ -37,7 +37,6 @@ function makeClient(overrides: Partial<PixClientOptions> = {}): PixClient {
 
 /** Minimal valid bodies for request bodies the pinned spec ships no example for. */
 const FALLBACK_BODIES: Readonly<Record<string, unknown>> = {
-  PayloadLocationRecBody: { tipo: "rec" },
   WebhookCobConfigBody: { webhookUrl: "https://example.com/webhook" },
   WebhookCobVConfigBody: { webhookUrl: "https://example.com/webhook" },
 };
@@ -230,7 +229,8 @@ describe("resource namespaces", () => {
     await client.loc.deleteTxid(789);
     await client.loc.list(LIST_QUERY);
 
-    await client.locrec.create(bodyOf("PayloadLocationRecBody"));
+    // Pinned BCB OpenAPI POST /locrec does not declare a requestBody.
+    await client.locrec.create();
     await client.locrec.get(789);
     await client.locrec.deleteIdRec(789);
     await client.locrec.list(LIST_QUERY);

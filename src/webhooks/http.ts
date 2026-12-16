@@ -86,7 +86,7 @@ export async function handleWebhookRequest(
 
   if (!normalized.accepted) {
     await options.onUnmatched?.(context);
-    return notHandled(context, 404, { error: "not found" });
+    return rejected(context, 404, { error: "not found" }, false);
   }
 
   // Authorize before revealing method/validation state. Failing closed here
@@ -94,15 +94,17 @@ export async function handleWebhookRequest(
   let authenticated = false;
   if (options.authorize !== undefined) {
     try {
-      authenticated = request !== undefined && (await options.authorize(request, context));
+      const decision: unknown =
+        request === undefined ? undefined : await options.authorize(request, context);
+      authenticated = decision === true;
     } catch {
       authenticated = false;
     }
-    if (!authenticated) return notHandled(context, 401, { error: "unauthorized" });
+    if (!authenticated) return rejected(context, 401, { error: "unauthorized" });
   }
 
   if (context.method !== "POST") {
-    return notHandled(context, 405, { error: "method not allowed" });
+    return rejected(context, 405, { error: "method not allowed" });
   }
 
   const parsed = parseWebhook(body);
@@ -121,7 +123,7 @@ export async function handleWebhookRequest(
   try {
     await options.onWebhook(parsed, context);
   } catch (error) {
-    options.onError?.(error, context);
+    notifyWebhookError(options, error, context);
     return {
       matched: true,
       status: 500,
@@ -140,12 +142,25 @@ export async function handleWebhookRequest(
   };
 }
 
-function notHandled(
+function rejected(
   context: WebhookRequestContext,
   status: number,
   body: WebhookResultBody,
+  matched = true,
 ): WebhookHandlingOutcome {
-  return { matched: false, status, body, parsed: undefined, context };
+  return { matched, status, body, parsed: undefined, context };
+}
+
+export function notifyWebhookError(
+  options: WebhookHandlerOptions,
+  error: unknown,
+  context: WebhookRequestContext,
+): void {
+  try {
+    void Promise.resolve(options.onError?.(error, context)).catch(() => undefined);
+  } catch {
+    // A reporting callback cannot prevent a response to the request.
+  }
 }
 
 /**
@@ -180,9 +195,10 @@ export class WebhookBodyTooLargeError extends Error {
 
 /**
  * Buffers a Node readable stream into UTF-8 text, enforcing `limitBytes`.
- * The stream is consumed (and destroyed on overflow).
+ * The stream is drained after overflow so the adapter can send a 413.
  */
 export function readRawBody(stream: IncomingMessage, limitBytes: number): Promise<string> {
+  if (stream.readableEnded) return Promise.resolve("");
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     let size = 0;

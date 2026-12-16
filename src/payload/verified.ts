@@ -2,7 +2,7 @@
 
 import type { CallOptions } from "../client/client.js";
 import { PixJwsError } from "./errors.js";
-import { verifyJws } from "./jws.js";
+import { verifyJws, verifyPixJws } from "./jws.js";
 import type { JwsVerifyOptions, PayloadSchema, VerifiedJws } from "./jws.js";
 
 /** Options for fetching a payload from a location (token or absolute URL). */
@@ -87,7 +87,7 @@ export function resolveLocationUrl(location: string, baseUrl: URL | undefined): 
   try {
     // BR Codes embed the location without its scheme ("pix.psp.example/qr/...").
     // That is an absolute host, not a path on the client's baseUrl.
-    if (/^[^/?#]+\.[^/?#]+\//.test(trimmed) && !/^[a-z][a-z0-9+.-]*:/i.test(trimmed)) {
+    if (/^[^/?#]+\.[^/?#]+\//.test(trimmed) && !/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)) {
       return new URL(`https://${trimmed}`).toString();
     }
     return new URL(trimmed, baseUrl).toString();
@@ -114,9 +114,33 @@ export function verifyLocationJws<T = unknown>(
   baseUrl: URL | undefined,
   options: PayloadFetchVerifiedOptions = {},
 ): Promise<VerifiedJws<T>> {
-  const payloadSchema = options.payloadSchema ?? inferPayloadSchema(location);
+  return verifyLocation(jws, location, baseUrl, options, false);
+}
+
+export function verifyPixLocationJws<T>(
+  jws: string,
+  location: string,
+  baseUrl: URL | undefined,
+  options: PayloadFetchVerifiedOptions,
+): Promise<VerifiedJws<T>> {
+  return verifyLocation(jws, location, baseUrl, options, true);
+}
+
+function verifyLocation<T>(
+  jws: string,
+  location: string,
+  baseUrl: URL | undefined,
+  options: PayloadFetchVerifiedOptions,
+  strictPix: boolean,
+): Promise<VerifiedJws<T>> {
   const locationUrl = options.locationUrl ?? resolveLocationUrl(location, baseUrl);
-  return verifyJws<T>(jws, {
+  const locationPath =
+    locationUrl === undefined ? location : (URL.parse(locationUrl)?.pathname ?? location);
+  const inferred = inferPayloadSchema(locationPath);
+  const payloadSchema =
+    options.payloadSchema ?? (strictPix && inferred === "cob" ? "auto" : inferred);
+  const verify = strictPix ? verifyPixJws : verifyJws;
+  return verify<T>(jws, {
     ...options,
     payloadSchema,
     ...(locationUrl === undefined ? {} : { locationUrl }),

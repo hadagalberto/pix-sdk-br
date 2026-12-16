@@ -136,7 +136,9 @@ export function parseWebhook(
   }
   const record = value as Record<string, unknown>;
 
-  const matched = KIND_SPECS.filter((spec) => record[spec.field] !== undefined);
+  const matched = KIND_SPECS.filter(
+    (spec) => Object.hasOwn(record, spec.field) && record[spec.field] !== undefined,
+  );
   if (matched.length === 0) {
     return failure(undefined, [
       {

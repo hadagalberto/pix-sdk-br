@@ -16,7 +16,8 @@ function repoFiles(): string[] {
   const output = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], {
     cwd: ROOT,
     encoding: "utf8",
-    maxBuffer: 16 * 1024 * 1024,
+    timeout: 5_000,
+    maxBuffer: 1024 * 1024,
   });
   return output.split("\n").filter((line) => line.length > 0 && !line.startsWith("node_modules/"));
 }
@@ -65,6 +66,7 @@ describe("runtime support and docs (item 11)", () => {
   it("the CI verify matrix covers Node 22, 24 and 26, audits dependencies, and never publishes", () => {
     const text = readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8");
     const workflow = parse(text) as {
+      on: Record<string, unknown>;
       jobs: Record<
         string,
         {
@@ -73,6 +75,7 @@ describe("runtime support and docs (item 11)", () => {
         }
       >;
     };
+    expect(workflow.on).toEqual({ push: null, pull_request: null, workflow_dispatch: null });
     const verify = workflow.jobs["verify"];
     expect(verify?.strategy?.matrix?.node).toEqual([22, 24, 26]);
     expect(verify?.strategy?.matrix?.os).toEqual(["ubuntu-latest", "windows-latest"]);

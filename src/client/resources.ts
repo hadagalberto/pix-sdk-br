@@ -12,6 +12,7 @@ import {
   isLocationUrl,
   resolveLocationUrl,
   verifyLocationJws,
+  verifyPixLocationJws,
 } from "../payload/verified.js";
 import type {
   PayloadFetchOptions,
@@ -21,20 +22,24 @@ import type {
 import { PixJwsError } from "../payload/errors.js";
 import type {
   CobBody,
+  CobPayload,
   CobRevisada,
   CobRBody,
   CobRBodyRevisada,
   CobVBody,
+  CobVPayload,
   CobVRevisada,
   Devolucao,
   DevolucaoBody,
   PayloadLocation,
+  PayloadLocationBody,
   PayloadLocationCompleta,
   PayloadLocationConsultadas,
   PayloadLocationRecCompleta,
   PayloadLocationRecGerada,
   PayloadLocationRecConsultadas,
   RecBody,
+  RecPayload,
   RecBodyRevisada,
   SolicRecBody,
   SolicRecBodyRevisada,
@@ -48,6 +53,7 @@ import type {
   GetCobQuery,
   GetCobrQuery,
   GetCobvQuery,
+  GetCobvPixUrlAccessTokenQuery,
   GetLotecobvQuery,
   GetLocQuery,
   GetLocrecQuery,
@@ -124,6 +130,7 @@ export class CobResource extends ResourceBase {
         }),
       (result) => result.cobs,
       (result) => result.parametros.paginacao,
+      query["paginacao.paginaAtual"] ?? 0,
     );
   }
 }
@@ -162,6 +169,7 @@ export class CobVResource extends ResourceBase {
         }),
       (result) => result.cobs,
       (result) => result.parametros.paginacao,
+      query["paginacao.paginaAtual"] ?? 0,
     );
   }
 }
@@ -193,12 +201,13 @@ export class LoteCobVResource extends ResourceBase {
         }),
       (result) => result.lotes,
       (result) => result.parametros.paginacao,
+      query["paginacao.paginaAtual"] ?? 0,
     );
   }
 }
 
 export class LocResource extends ResourceBase {
-  create<T = PayloadLocation>(body: unknown, options?: CallOptions): Promise<T> {
+  create<T = PayloadLocation>(body: PayloadLocationBody, options?: CallOptions): Promise<T> {
     return this.call<T>("PostLoc", { ...options, body });
   }
 
@@ -224,12 +233,13 @@ export class LocResource extends ResourceBase {
         }),
       (result) => result.loc,
       (result) => result.parametros.paginacao,
+      query["paginacao.paginaAtual"] ?? 0,
     );
   }
 }
 
 export class LocRecResource extends ResourceBase {
-  create<T = PayloadLocationRecGerada>(body: unknown, options?: CallOptions): Promise<T> {
+  create<T = PayloadLocationRecGerada>(body?: unknown, options?: CallOptions): Promise<T> {
     return this.call<T>("PostLocrec", { ...options, body });
   }
 
@@ -263,6 +273,7 @@ export class LocRecResource extends ResourceBase {
         }),
       (result) => result.loc,
       (result) => result.parametros.paginacao,
+      query["paginacao.paginaAtual"] ?? 0,
     );
   }
 }
@@ -287,6 +298,7 @@ export class PixResource extends ResourceBase {
         }),
       (result) => result.pix,
       (result) => result.parametros.paginacao,
+      query["paginacao.paginaAtual"] ?? 0,
     );
   }
 }
@@ -428,6 +440,7 @@ export class RecResource extends ResourceBase {
         }),
       (result) => result.recs,
       (result) => result.parametros.paginacao,
+      query["paginacao.paginaAtual"] ?? 0,
     );
   }
 }
@@ -480,6 +493,7 @@ export class CobRResource extends ResourceBase {
         }),
       (result) => result.cobsr,
       (result) => result.parametros.paginacao,
+      query["paginacao.paginaAtual"] ?? 0,
     );
   }
 
@@ -516,10 +530,14 @@ export class PayloadResource extends ResourceBase {
     });
   }
 
-  cobv<T = string>(token: string, options?: CallOptions): Promise<T> {
+  cobv<T = string>(
+    token: string,
+    options?: CallOptions & GetCobvPixUrlAccessTokenQuery,
+  ): Promise<T> {
     return this.call<T>("GetCobvPixUrlAccessToken", {
       ...options,
       path: { pixUrlAccessToken: token },
+      query: { codMun: options?.codMun, DPP: options?.DPP },
       skipAuth: true,
       responseType: "text",
     });
@@ -555,7 +573,10 @@ export class PayloadResource extends ResourceBase {
       );
     }
     const url = new URL(resolved);
-    if (url.protocol !== "https:" && options.insecureAllowHttpLocationForTesting !== true) {
+    if (
+      url.protocol !== "https:" &&
+      !(url.protocol === "http:" && options.insecureAllowHttpLocationForTesting === true)
+    ) {
       throw new PixJwsError(
         "INSECURE_LOCATION_URL",
         `location URL must use https:, received ${url.protocol}`,
@@ -597,21 +618,26 @@ export class PayloadResource extends ResourceBase {
         `payload location returned HTTP ${String(response.status)}`,
       );
     }
-    if (response.url !== undefined) {
-      const finalUrl = new URL(response.url);
-      if (finalUrl.hostname.toLowerCase() !== url.hostname.toLowerCase()) {
+    if (response.url !== undefined && response.url !== "") {
+      const finalUrl = URL.parse(response.url);
+      if (finalUrl?.href !== url.href) {
         throw new PixJwsError(
           "LOCATION_URL_HOST_MISMATCH",
-          `payload location redirected from ${url.hostname} to ${finalUrl.hostname}`,
+          "payload location final URL does not match the requested URL",
         );
       }
     }
     return response.text as T;
   }
 
-  /** Alias of `get`, matching the SPEC's `client.payload.fetch(location)` naming. */
-  fetch<T = string>(location: string, options?: PayloadFetchOptions): Promise<T> {
-    return this.get<T>(location, options);
+  /** Fetches and verifies a Pix dynamic QR payload, including certificate-backed JWKs. */
+  async fetch<T = CobPayload | CobVPayload | RecPayload>(
+    location: string,
+    options: PayloadFetchVerifiedOptions = {},
+  ): Promise<VerifiedJws<T>> {
+    const target = resolveBrCodeLocation(location);
+    const jws = await this.get(target, options);
+    return verifyPixLocationJws<T>(jws, target, this.client.baseUrl, options);
   }
 
   /**
@@ -625,7 +651,7 @@ export class PayloadResource extends ResourceBase {
     options: PayloadFetchVerifiedOptions = {},
   ): Promise<VerifiedJws<T>> {
     const target = resolveBrCodeLocation(location);
-    const jws = await this.fetch(target, options);
+    const jws = await this.get(target, options);
     return verifyLocationJws<T>(jws, target, this.client.baseUrl, options);
   }
 

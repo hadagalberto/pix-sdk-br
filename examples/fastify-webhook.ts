@@ -1,50 +1,33 @@
-/**
- * Fastify webhook receiver for BCB Pix callbacks.
- *
- * The adapter validates the callback against the generated spec schemas and
- * handles the common PSP quirk of appending `/pix` to the registered URL.
- * mTLS is terminated by Fastify itself below when PIX_WEBHOOK_PFX is set;
- * behind a reverse proxy, terminate it there and drop the `https` block.
- *
- * Usage:
- *   PIX_WEBHOOK_PFX=./webhook.p12 \
- *   PIX_WEBHOOK_PASSPHRASE=... PIX_WEBHOOK_CA=./psp-ca.pem \
- *   npx tsx examples/fastify-webhook.ts
- *
- * No server is started by CI: this file is only type-checked there.
- */
+/** Fastify webhook receiver for BCB Pix callbacks. See the README for mTLS setup. */
 
 import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import Fastify from "fastify";
 import { fastifyWebhook } from "../src/webhooks/fastify.js";
+import { isMtlsAuthorized } from "../src/webhooks/http.js";
 
-const pfxPath = process.env["PIX_WEBHOOK_PFX"];
-const caPath = process.env["PIX_WEBHOOK_CA"];
-const passphrase = process.env["PIX_WEBHOOK_PASSPHRASE"];
-const port = Number(process.env["PORT"] ?? "3000");
-if (!Number.isInteger(port) || port < 1 || port > 65535) {
-  throw new Error("PORT must be an integer between 1 and 65535");
-}
-
-const app = Fastify({
-  logger: true,
-  ...(pfxPath === undefined
-    ? {}
-    : {
-        https: {
-          pfx: readFileSync(pfxPath),
-          ...(passphrase === undefined ? {} : { passphrase }),
-          ...(caPath === undefined ? {} : { ca: readFileSync(caPath) }),
-          requestCert: true,
-          rejectUnauthorized: true,
-        },
-      }),
-});
-
-app.post(
-  "/webhook",
-  fastifyWebhook({
+export function createWebhookApp(env: NodeJS.ProcessEnv, logger = true) {
+  const pfxPath = env["PIX_WEBHOOK_PFX"];
+  const caPath = env["PIX_WEBHOOK_CA"];
+  const passphrase = env["PIX_WEBHOOK_PASSPHRASE"];
+  const app = Fastify({
+    logger,
+    ...(pfxPath === undefined
+      ? {}
+      : {
+          https: {
+            pfx: readFileSync(pfxPath),
+            ...(passphrase === undefined ? {} : { passphrase }),
+            ...(caPath === undefined ? {} : { ca: readFileSync(caPath) }),
+            requestCert: true,
+            rejectUnauthorized: true,
+          },
+        }),
+  });
+  const handler = fastifyWebhook({
     path: { basePath: "/webhook", pathSuffix: "strip" },
+    ...(pfxPath === undefined ? {} : { authorize: isMtlsAuthorized }),
     onWebhook: (event, context) => {
       app.log.info({ kind: event.kind, path: context.path, suffix: context.suffix }, "webhook");
       if (event.kind === "pix") {
@@ -56,7 +39,29 @@ app.post(
     onError: (error, context) => {
       app.log.error({ err: error, path: context.path }, "webhook handler failed");
     },
-  }),
-);
+  });
+  for (const path of [
+    "/webhook",
+    "/webhook/pix",
+    "/webhook/rec",
+    "/webhook/cob",
+    "/webhook/cobv",
+    "/webhook/cobr",
+  ]) {
+    app.post(path, handler);
+  }
+  return app;
+}
 
-await app.listen({ port, host: "0.0.0.0" });
+const entry = process.argv[1];
+if (entry !== undefined && import.meta.url === pathToFileURL(resolve(entry)).href) {
+  const port = Number(process.env["PORT"] ?? "3000");
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error("PORT must be an integer between 1 and 65535");
+  }
+  const app = createWebhookApp(process.env);
+  await app.listen({
+    port,
+    host: process.env["PIX_WEBHOOK_PFX"] === undefined ? "127.0.0.1" : "0.0.0.0",
+  });
+}

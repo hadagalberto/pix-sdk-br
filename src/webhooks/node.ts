@@ -29,6 +29,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import {
   DEFAULT_MAX_BODY_BYTES,
   handleWebhookRequest,
+  notifyWebhookError,
   readRawBody,
   WebhookBodyTooLargeError,
 } from "./http.js";
@@ -57,6 +58,7 @@ export function createNodeWebhookHandler(options: WebhookHandlerOptions): NodeWe
         body = await readRawBody(req, limit);
       } catch (error) {
         const status = error instanceof WebhookBodyTooLargeError ? 413 : 400;
+        if (status === 413) res.setHeader("connection", "close");
         respond(res, status, { error: error instanceof Error ? error.message : "invalid body" });
         return;
       }
@@ -64,7 +66,7 @@ export function createNodeWebhookHandler(options: WebhookHandlerOptions): NodeWe
         const outcome = await handleWebhookRequest({ method, url, body, options, request: req });
         respond(res, outcome.status, outcome.body);
       } catch (error) {
-        options.onError?.(error, { method, path: url, suffix: undefined });
+        notifyWebhookError(options, error, { method, path: url, suffix: undefined });
         respond(res, 500, { error: "webhook handler failed" });
       }
     })();

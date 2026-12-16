@@ -1,6 +1,7 @@
 /** Thin transport abstraction over undici (default) or an injected fetch. */
 
 import { request as undiciRequest, type Dispatcher } from "undici";
+import { waitForSignal } from "./signal.js";
 import type { HttpFetch, HttpFetchInit } from "./types.js";
 
 type IncomingHeaderValue = string | string[] | undefined;
@@ -96,28 +97,40 @@ export async function sendRequest(
   init: HttpFetchInit,
   config: TransportConfig,
 ): Promise<TransportResponse> {
+  init.signal.throwIfAborted();
   const maxBytes = config.maxBytes;
   if (config.fetch !== undefined) {
     // undici.request (below) never follows redirects. An injected WHATWG fetch
     // follows them by default, which would send the request (with its bearer
     // token, client credentials or mTLS dispatcher) to whatever host the
     // `Location` header names. "manual" hands the 3xx back instead.
-    const response = await config.fetch(url, { ...init, redirect: "manual" });
+    const fetch = config.fetch;
+    const response = await waitForSignal(init.signal, () =>
+      fetch(url, { ...init, method: init.method.toUpperCase(), redirect: "manual" }),
+    );
     let text: string;
     if (maxBytes === undefined) {
-      text = await response.text();
+      text = await waitForSignal(init.signal, () => response.text());
     } else {
       const length = declaredLength(response.headers.get("content-length"));
-      if (length !== undefined && length > maxBytes) throw new ResponseTooLargeError(maxBytes);
+      if (length !== undefined && length > maxBytes) {
+        // Fetch streams must be canceled to release the connection on early rejection.
+        if (response.body instanceof ReadableStream) {
+          void response.body.cancel().catch(() => undefined);
+        }
+        throw new ResponseTooLargeError(maxBytes);
+      }
       if (isAsyncIterable(response.body)) {
-        text = await readCapped(response.body, maxBytes);
+        const body = response.body;
+        text = await waitForSignal(init.signal, () => readCapped(body, maxBytes));
       } else {
         // Adapters without a stream only expose text(): enforce the cap after
         // the fact so an oversized document is still never returned.
-        text = await response.text();
+        text = await waitForSignal(init.signal, () => response.text());
         if (Buffer.byteLength(text, "utf8") > maxBytes) throw new ResponseTooLargeError(maxBytes);
       }
     }
+    init.signal.throwIfAborted();
     return {
       status: response.status,
       headers: normalizeFetchHeaders(response.headers),

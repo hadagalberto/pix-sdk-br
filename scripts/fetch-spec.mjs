@@ -47,11 +47,20 @@ async function readLocalSpec() {
 }
 
 async function fetchPinned(url) {
-  const response = await fetch(url, { redirect: "follow" });
+  const response = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(20_000) });
   if (!response.ok) {
+    await response.body?.cancel();
     throw new Error(`Failed to fetch spec (HTTP ${response.status}): ${url}`);
   }
-  return Buffer.from(await response.arrayBuffer());
+  if (response.body === null) throw new Error("The spec response has no body.");
+  const chunks = [];
+  let bytes = 0;
+  for await (const chunk of response.body) {
+    bytes += chunk.byteLength;
+    if (bytes > 4 * 1024 * 1024) throw new Error("The spec response exceeds 4 MiB.");
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks, bytes);
 }
 
 const lock = await readLock();

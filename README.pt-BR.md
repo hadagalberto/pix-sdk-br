@@ -36,7 +36,7 @@ também funcionará.
 O SDK é ESM + CJS e inclui declarações de tipo:
 
 ```ts
-import { PixClient, createDynamicBrCode } from "pix-sdk-br";
+import { PixClient as EsmPixClient, createDynamicBrCode } from "pix-sdk-br";
 const { PixClient } = require("pix-sdk-br");
 ```
 
@@ -52,16 +52,16 @@ de tipo separadas para `import` e `require`.
 
 ## O que já existe
 
-| Parte               | Localização                                 | O que é                                                                                                                                                                                                                                                                                                      |
-| ------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Spec fixada         | `spec/spec.lock.json`, `npm run spec:fetch` | Baixa a spec em commit fixo e verifica o SHA-256. O YAML não é commitado (o upstream não tem licença); o código gerado a partir dele é.                                                                                                                                                                      |
-| Gerador de código   | `scripts/generate.ts` (`npm run generate`)  | Gera tipos para **todos** os schemas, tipos de request/response por operação, validadores em runtime, o registro `OPERATIONS` e os exemplos oficiais. A saída fica em `src/generated/` e um teste detecta divergências.                                                                                      |
-| Cliente principal   | `src/client/`                               | `PixClient` com namespaces tipados (`cob`, `cobv`, `lotecobv`, `loc`, `locrec`, `pix.devolucao`, `webhook*`, `rec`, `solicrec`, `cobr`, `payload`), mTLS via undici, cache OAuth2 com single-flight, retries idempotentes, timeouts e erros RFC 7807.                                                        |
-| Webhooks            | `src/webhooks/`, `pix-sdk-br/webhooks/*`    | `parseWebhook(body)` com resultados discriminados e validados para `pix`, `rec`, `cobr`, `cob` e `cobv`; adapters Node `http`, Express e Fastify com tratamento configurável do sufixo de path.                                                                                                              |
-| Payload assinado/QR | `src/payload/`                              | `client.payload.fetchVerified(location)` verifica JWS RS256/ES256/PS256 (cadeia, validade e hostname) antes de validar o payload; `createStaticBrCode`/`createDynamicBrCode`/`createCompositeBrCode` geram o "copia e cola" e `parseBrCode` o valida (CRC16/CCITT-FALSE, vetores do manual do BCB cobertos). |
-| Presets de PSP      | `src/presets.ts`                            | Presets apenas para PSPs cujas URLs de produção e sandbox e URL de token foram confirmadas em documentação oficial pública (URLs e data de verificação no código). Atualmente Efí e Inter.                                                                                                                   |
-| Exemplos            | `examples/`                                 | Exemplo de criar cob + BR Code e receptor de webhook com Fastify, checados por tipo no CI (`npm run typecheck:examples`).                                                                                                                                                                                    |
-| Testes              | `test/`                                     | Unidades, provas de cobertura spec↔código, testes de contrato com ajv, vetores válidos/inválidos, presets, integração mTLS/OAuth com mock local. Cobertura ≥ 90% de linhas.                                                                                                                                  |
+| Parte               | Localização                                 | O que é                                                                                                                                                                                                                                                                                              |
+| ------------------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Spec fixada         | `spec/spec.lock.json`, `npm run spec:fetch` | Baixa a spec em commit fixo e verifica o SHA-256. O YAML não é commitado (o upstream não tem licença); o código gerado a partir dele é.                                                                                                                                                              |
+| Gerador de código   | `scripts/generate.ts` (`npm run generate`)  | Gera tipos para **todos** os schemas, tipos de request/response por operação, validadores em runtime, o registro `OPERATIONS` e os exemplos oficiais. A saída fica em `src/generated/` e um teste detecta divergências.                                                                              |
+| Cliente principal   | `src/client/`                               | `PixClient` com namespaces tipados (`cob`, `cobv`, `lotecobv`, `loc`, `locrec`, `pix.devolucao`, `webhook*`, `rec`, `solicrec`, `cobr`, `payload`), mTLS via undici, cache OAuth2 com single-flight, retries idempotentes, timeouts e erros RFC 7807.                                                |
+| Webhooks            | `src/webhooks/`, `pix-sdk-br/webhooks/*`    | `parseWebhook(body)` com resultados discriminados e validados para `pix`, `rec`, `cobr`, `cob` e `cobv`; adapters Node `http`, Express e Fastify com tratamento configurável do sufixo de path.                                                                                                      |
+| Payload assinado/QR | `src/payload/`                              | `client.payload.fetch(location)` verifica JWS RS256/ES256/PS256 (cadeia, validade e hostname) antes de validar o payload; `createStaticBrCode`/`createDynamicBrCode`/`createCompositeBrCode` geram o "copia e cola" e `parseBrCode` o valida (CRC16/CCITT-FALSE, vetores do manual do BCB cobertos). |
+| Presets de PSP      | `src/presets.ts`                            | Presets apenas para PSPs cujas URLs de produção e sandbox e URL de token foram confirmadas em documentação oficial pública (URLs e data de verificação no código). Atualmente Efí e Inter.                                                                                                           |
+| Exemplos            | `examples/`                                 | Exemplo de criar cob + BR Code e receptor de webhook com Fastify, checados por tipo no CI (`npm run typecheck:examples`).                                                                                                                                                                            |
+| Testes              | `test/`                                     | Unidades, provas de cobertura spec↔código, testes de contrato com ajv, vetores válidos/inválidos, presets, integração mTLS/OAuth com mock local. Cobertura ≥ 90% de linhas.                                                                                                                          |
 
 ---
 
@@ -84,8 +84,8 @@ if (!result.ok) {
 }
 ```
 
-Todos os validadores são totais: dados malformados produzem `{ ok: false, issues: [...] }` com
-caminhos precisos, nunca exceções.
+Para dados JSON, entradas inválidas produzem `{ ok: false, issues: [...] }` com
+caminhos precisos e até 100 problemas relatados.
 
 ### Usando o cliente
 
@@ -144,6 +144,7 @@ ou fórum.
 | Inter | produção | `https://cdpj.partners.bancointer.com.br/pix/v2`   | `https://cdpj.partners.bancointer.com.br/oauth/v2/token`   | [OpenAPI Pix](https://developers.inter.co/redocusaurus/swagger-api-pix-automatico-yaml.yaml) + [OpenAPI OAuth](https://developers.inter.co/redocusaurus/swagger-token-yaml.yaml) (`servers`)                 | 2026-11-20    |
 
 ```ts
+import { readFileSync } from "node:fs";
 import { PixClient, isPspId, parsePspEnvironment, presetClientOptions } from "pix-sdk-br";
 
 const psp = process.env["PIX_PSP"] ?? "efi";
@@ -174,13 +175,20 @@ manualmente com os valores do seu portal:
 | Sicredi         | [Getting started — Pix](https://developers.sicredi.com.br/public/docs/getting-started-pix) | A produção é pública, mas os docs dizem explicitamente que as URLs de homologação são enviadas pela equipe Sicredi na liberação do acesso. |
 
 ```ts
+import { readFileSync } from "node:fs";
+import { PixClient } from "pix-sdk-br";
+
 // Configuração manual para um PSP sem preset.
 const client = new PixClient({
   baseUrl: process.env["PIX_BASE_URL"]!,
   clientId: process.env["PIX_CLIENT_ID"]!,
   clientSecret: process.env["PIX_CLIENT_SECRET"]!,
   oauth: { tokenUrl: process.env["PIX_TOKEN_URL"]! },
-  certificate: { cert: pemCert, key: pemKey, ca: pspCa },
+  certificate: {
+    cert: readFileSync("client-cert.pem"),
+    key: readFileSync("client-key.pem"),
+    ca: readFileSync("psp-ca.pem"),
+  },
 });
 ```
 
@@ -202,16 +210,19 @@ if (!result.ok) {
 Adapters vivem em subpath exports de peers opcionais:
 
 ```ts
-// Node http/https:
+import { createServer } from "node:http";
+import { createNodeWebhookHandler } from "pix-sdk-br/webhooks/node";
+
+// HTTP local, apenas para desenvolvimento:
 createServer(
   createNodeWebhookHandler({
     path: { basePath: "/webhook", pathSuffix: "strip" },
     onWebhook: (event) => console.log(event.kind, event.data),
   }),
-).listen(3000);
+).listen(3000, "127.0.0.1");
 
-// Express: app.use(express.json()); app.post("/webhook", expressWebhook({ onWebhook }));
-// Fastify: app.post("/webhook", fastifyWebhook({ onWebhook }));
+// Express: use express.json() e monte expressWebhook em /webhook e /webhook/pix.
+// Fastify: registre o mesmo handler fastifyWebhook nas duas rotas.
 ```
 
 **Sufixo de path.** Os callbacks BCB são registrados como `{webhookUrl}/pix`, então o PSP costuma
@@ -266,7 +277,7 @@ console.log(copiaECola);
 
 // Um BR Code inteiro também é aceito: ele é validado e a location dele é usada.
 // Só o host da API e os hosts listados aqui são contatados.
-const verified = await client.payload.fetchVerified(location!, {
+const verified = await client.payload.fetch(location!, {
   allowedLocationHosts: ["pix.psp.example"],
   trustedCa: caPem,
 });
@@ -313,6 +324,10 @@ o host é entrada não confiável. O SDK:
   `payloadLocation.ca`, se informado;
 - limita a resposta a `maxPayloadBytes` (padrão 64 KiB; padrão do cliente em
   `payloadLocation.maxBytes`) e aborta corpos maiores com `LOCATION_FETCH_FAILED`.
+
+`payload.fetch` retorna o payload verificado e os metadados de assinatura. Use `payload.get` para
+ler o JWS compacto. Para `jku`, a verificação Pix exige a cadeia de certificados e confere o
+thumbprint e a chave pública. `fetchVerified` continua disponível para verificação JWS genérica.
 
 Se você injetar um `fetch` próprio, ele também é usado para locations, mas sem o dispatcher da API.
 Garanta que o adaptador não anexe um certificado de cliente por conta própria, ou passe
@@ -398,7 +413,7 @@ numéricos como string, `endToEndId` com 34 caracteres). Os validadores seguem o
 suíte fixa cada exemplo como **fixture inválida documentada** — provando que as regras são
 enforçadas, não enfraquecidas.
 
-Nota: `pattern` é busca não ancorada e `format: uri` aceita URLs relativas — é o que a spec declara.
+Os validadores aplicam `pattern` ao valor inteiro. O formato `uri` também aceita as locations sem esquema usadas nos exemplos do BCB.
 
 ---
 

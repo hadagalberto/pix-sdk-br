@@ -95,6 +95,10 @@ export function isRetryableStatus(status: number): boolean {
   return status === 408 || status === 425 || status === 429 || (status >= 500 && status <= 599);
 }
 
+// RFC 9110 §5.6.7: IMF-fixdate and the two obsolete HTTP-date formats.
+const HTTP_DATE =
+  /^(?:[A-Za-z]{3}, \d{2} [A-Za-z]{3} \d{4} \d{2}:\d{2}:\d{2} GMT|[A-Za-z]+, \d{2}-[A-Za-z]{3}-\d{2} \d{2}:\d{2}:\d{2} GMT|[A-Za-z]{3} [A-Za-z]{3} (?: \d|\d{2}) \d{2}:\d{2}:\d{2} \d{4})$/;
+
 /** Parses `Retry-After` as delta-seconds or an HTTP-date. Returns milliseconds. */
 export function parseRetryAfter(
   header: string | null | undefined,
@@ -105,9 +109,10 @@ export function parseRetryAfter(
   if (value === "") return undefined;
   if (/^\d+$/.test(value)) {
     const seconds = Number(value);
-    return Number.isSafeInteger(seconds) ? seconds * 1000 : undefined;
+    return Math.min(Number.MAX_SAFE_INTEGER, seconds * 1000);
   }
-  const timestamp = Date.parse(value);
+  if (!HTTP_DATE.test(value)) return undefined;
+  const timestamp = Date.parse(value.endsWith(" GMT") ? value : `${value} GMT`);
   if (Number.isNaN(timestamp)) return undefined;
   return Math.max(0, timestamp - nowMs);
 }
@@ -134,8 +139,8 @@ export function retryDelayMs(
 
 /** Cancellable sleep used between attempts. */
 export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
-  if (ms <= 0) return Promise.resolve();
   if (signal?.aborted === true) return Promise.reject(new PixAbortError());
+  if (ms <= 0) return Promise.resolve();
 
   return new Promise<void>((resolve, reject) => {
     const onAbort = (): void => {

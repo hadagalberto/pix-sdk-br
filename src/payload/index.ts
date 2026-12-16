@@ -1,8 +1,15 @@
 /** Dynamic QR payload verification and BR Code generation/parsing. */
 
 export * from "./errors.js";
-export * from "./jws.js";
-export * from "./verified.js";
-export * from "./brcode.js";
-export * from "./brcode-errors.js";
-export * from "./brcode-parse.js";
+export { verifyJws } from "./jws.js";
+export type * from "./jws.js";
+export {
+  assertLocationHostAllowed,
+  inferPayloadSchema,
+  isLocationUrl,
+  normalizeHostname,
+  resolveLocationUrl,
+  verifyLocationJws,
+} from "./verified.js";
+export type * from "./verified.js";
+export * from "../brcode.js";

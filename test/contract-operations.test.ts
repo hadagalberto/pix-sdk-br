@@ -199,7 +199,10 @@ beforeAll(async () => {
   });
 });
 
-beforeEach(() => server.reset());
+beforeEach(() => {
+  server.reset();
+  client.auth.invalidate();
+});
 
 afterAll(async () => {
   await client.close();

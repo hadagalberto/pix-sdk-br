@@ -21,6 +21,25 @@ const authorizedRequest = { socket: { authorized: true, authorizationError: null
 const anonymousRequest = { socket: { authorized: false } };
 
 describe("webhook authorize hook (independent review)", () => {
+  it("retains the 500 response when the error reporting hook throws", async () => {
+    const onError = vi.fn(() => {
+      throw new Error("logger unavailable");
+    });
+    const outcome = await handleWebhookRequest({
+      method: "POST",
+      url: "/hooks",
+      body: pixBody,
+      options: {
+        onWebhook: () => {
+          throw new Error("handler unavailable");
+        },
+        onError,
+      },
+    });
+    expect(outcome.status).toBe(500);
+    expect(onError).toHaveBeenCalledOnce();
+  });
+
   it("returns 401 and skips onWebhook when authorize denies the request", async () => {
     const onWebhook = vi.fn();
     const authorize = vi.fn(() => false);

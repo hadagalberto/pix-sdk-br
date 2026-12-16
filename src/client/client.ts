@@ -49,8 +49,16 @@ export async function* paginate<TItem, TPage>(
   let page = firstPage;
   for (;;) {
     const result = await fetchPage(page);
-    yield* itemsOf(result);
     const pagination = paginationOf(result);
+    if (
+      pagination !== undefined &&
+      (pagination.paginaAtual !== page ||
+        !Number.isSafeInteger(pagination.quantidadeDePaginas) ||
+        pagination.quantidadeDePaginas < 0)
+    ) {
+      throw new PixError("Invalid Pix pagination metadata");
+    }
+    yield* itemsOf(result);
     page += 1;
     // Some list responses (e.g. webhooks) make `parametros.paginacao`
     // optional: without it there is nothing further to walk.
@@ -207,11 +215,16 @@ export class PixClient {
    */
   async request<T>(operation: string, args: RequestArgs = {}): Promise<T> {
     const info = OPERATIONS[operation];
-    if (info === undefined) {
+    if (!Object.hasOwn(OPERATIONS, operation) || info === undefined) {
       throw new PixError(`unknown Pix operation "${operation}"`);
     }
     this.validateArguments(info, operation, args);
     const path = interpolatePath(info.path, operation, args.path ?? {});
+    const responseType =
+      args.responseType ??
+      (info.responses.some((response) => response.contentType === "application/jose")
+        ? "text"
+        : "json");
 
     return this.http.request<T>({
       method: info.method,
@@ -221,8 +234,8 @@ export class PixClient {
       ...(args.body === undefined ? {} : { body: args.body }),
       ...(args.signal === undefined ? {} : { signal: args.signal }),
       ...(args.timeoutMs === undefined ? {} : { timeoutMs: args.timeoutMs }),
-      ...(args.skipAuth === undefined ? {} : { skipAuth: args.skipAuth }),
-      ...(args.responseType === undefined ? {} : { responseType: args.responseType }),
+      skipAuth: args.skipAuth ?? info.scopes.length === 0,
+      responseType,
     });
   }
 
@@ -246,6 +259,11 @@ export class PixClient {
       this.assertValid(operation, validators.query(args.query ?? {}));
     }
     const bodyName = info.requestBody?.name;
+    if (bodyName === undefined && args.body !== undefined) {
+      throw new PixValidationError(operation, [
+        { path: "", message: "operation does not define a request body" },
+      ]);
+    }
     if (bodyName !== undefined) {
       if (info.requestBody?.required === true && args.body === undefined) {
         throw new PixValidationError(operation, [
@@ -320,7 +338,7 @@ function assertSingleSegmentPathParams(
 function hasUnsafeSegmentChar(value: string): boolean {
   for (const char of value) {
     const code = char.codePointAt(0) ?? 0;
-    if (code <= 0x1f || code === 0x7f) return true;
+    if (code <= 0x1f || code === 0x7f || (code >= 0xd800 && code <= 0xdfff)) return true;
     if (char === "/" || char === "\\" || char === "?" || char === "#" || char === "%") {
       return true;
     }

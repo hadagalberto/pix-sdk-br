@@ -295,7 +295,7 @@ function validateAmount(amount: string | number | undefined): string | undefined
 const SCHEME_PREFIX = /^[A-Za-z][A-Za-z0-9+.-]*:(?!\d+\/)/;
 const HTTPS_PREFIX = /^https:\/\//i;
 const LOCATION_FORMAT =
-  /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+(?::\d{1,5})?\/[A-Za-z0-9\-._~!$&'()*+,;=:@%/?#]*$/;
+  /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+(?::\d{1,5})?\/[A-Za-z0-9\-._~!$&'()*+,;=:@%/?]*$/;
 
 /**
  * Normalizes a payload location for a BR Code: strips an optional `https://`,
@@ -319,7 +319,11 @@ export function normalizeLocation(location: unknown, label = "location"): string
       `${label} must be at most ${String(MAX_LOCATION_LENGTH)} characters without the scheme (received ${String(value.length)})`,
     );
   }
-  if (!LOCATION_FORMAT.test(value)) {
+  if (
+    !LOCATION_FORMAT.test(value) ||
+    /%(?![0-9A-Fa-f]{2})/.test(value) ||
+    !URL.canParse(`https://${value}`)
+  ) {
     throw new TypeError(
       `${label} must look like "host.example/path", received ${JSON.stringify(location)}`,
     );
@@ -328,7 +332,7 @@ export function normalizeLocation(location: unknown, label = "location"): string
 }
 
 /** Lower-cased `host[:port]` part of a normalized location. */
-function locationAuthority(location: string): string {
+export function locationAuthority(location: string): string {
   return (location.split("/", 1)[0] ?? location).toLowerCase();
 }
 

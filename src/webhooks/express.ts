@@ -19,6 +19,7 @@ import type { IncomingMessage } from "node:http";
 import {
   DEFAULT_MAX_BODY_BYTES,
   handleWebhookRequest,
+  notifyWebhookError,
   readRawBody,
   WebhookBodyTooLargeError,
 } from "./http.js";
@@ -84,7 +85,7 @@ export function expressWebhook(options: WebhookHandlerOptions): ExpressWebhookHa
           return;
         }
         const path = url.split(/[?#]/, 1)[0] ?? "/";
-        options.onError?.(error, { method: req.method, path, suffix: undefined });
+        notifyWebhookError(options, error, { method: req.method, path, suffix: undefined });
         res.status(500).json({ error: "webhook handler failed" });
       }
     })();

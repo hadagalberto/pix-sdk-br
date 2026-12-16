@@ -42,6 +42,7 @@ export interface MockServerOptions {
   readonly clientId?: string;
   readonly clientSecret?: string;
   readonly tokenExpiresIn?: number;
+  readonly clock?: () => number;
   readonly certificates?: TestCertificates;
   readonly faults?: FaultInjection;
 }
@@ -103,6 +104,7 @@ interface State {
   readonly cobrs: Map<string, Stored>;
   readonly retentativas: Map<string, Stored>;
   readonly payloadTokens: Map<string, Stored>;
+  readonly accessTokens: Map<string, number>;
   tokenCounter: number;
   forced: { readonly operation: string; readonly status: number } | undefined;
   readonly requests: RecordedRequest[];
@@ -152,6 +154,7 @@ export async function startMockServer(options: MockServerOptions = {}): Promise<
   const clientId = options.clientId ?? "mock-client";
   const clientSecret = options.clientSecret ?? "mock-secret";
   const tokenExpiresIn = options.tokenExpiresIn ?? 3600;
+  const now = options.clock ?? Date.now;
 
   const state: State = {
     cobs: new Map(),
@@ -168,6 +171,7 @@ export async function startMockServer(options: MockServerOptions = {}): Promise<
     cobrs: new Map(),
     retentativas: new Map(),
     payloadTokens: new Map(),
+    accessTokens: new Map(),
     tokenCounter: 0,
     forced: undefined,
     requests: [],
@@ -233,7 +237,9 @@ export async function startMockServer(options: MockServerOptions = {}): Promise<
     });
 
     const requiresAuth = route === undefined || route.operation.scopes.length > 0;
-    if (faults.requireAuth && requiresAuth && !isAuthorized(request)) {
+    const bearer = /^Bearer (\S+)$/i.exec(headers["authorization"] ?? "")?.[1];
+    const expiresAt = bearer === undefined ? undefined : state.accessTokens.get(bearer);
+    if (faults.requireAuth && requiresAuth && (expiresAt === undefined || expiresAt <= now())) {
       reply.problem(401, "Missing or invalid bearer token", "about:blank", "Unauthorized");
       return;
     }
@@ -278,8 +284,12 @@ export async function startMockServer(options: MockServerOptions = {}): Promise<
       return;
     }
     const authorization = request.headers.authorization ?? "";
-    const expected = `Basic ${Buffer.from(`${clientId}:${clientSecret}`, "utf8").toString("base64")}`;
-    if (authorization !== expected) {
+    const credentials = authorization.startsWith("Basic ")
+      ? Buffer.from(authorization.slice(6), "base64").toString("utf8").split(":")
+      : [];
+    // RFC 6749 §2.3.1: decode the two independently form-encoded Basic fields.
+    const decoded = credentials.map((field) => new URLSearchParams("field=" + field).get("field"));
+    if (credentials.length !== 2 || decoded[0] !== clientId || decoded[1] !== clientSecret) {
       reply.problem(401, "Invalid client credentials", "about:blank", "Unauthorized");
       return;
     }
@@ -295,8 +305,14 @@ export async function startMockServer(options: MockServerOptions = {}): Promise<
     }
     state.tokenCounter += 1;
     const scope = form.get("scope");
+    const token = `mock-access-token-${String(state.tokenCounter)}`;
+    const issuedAt = now();
+    for (const [oldToken, expiresAt] of state.accessTokens) {
+      if (expiresAt <= issuedAt) state.accessTokens.delete(oldToken);
+    }
+    state.accessTokens.set(token, issuedAt + tokenExpiresIn * 1000);
     const payload: Record<string, unknown> = {
-      access_token: `mock-access-token-${String(state.tokenCounter)}`,
+      access_token: token,
       token_type: "Bearer",
       expires_in: tokenExpiresIn,
     };
@@ -340,6 +356,7 @@ export async function startMockServer(options: MockServerOptions = {}): Promise<
         state.cobrs,
         state.retentativas,
         state.payloadTokens,
+        state.accessTokens,
       ]) {
         map.clear();
       }
@@ -897,11 +914,6 @@ function sendForcedResponse(
     return;
   }
   reply.json(status, document);
-}
-
-function isAuthorized(request: IncomingMessage): boolean {
-  const authorization = request.headers.authorization ?? "";
-  return /^Bearer .+/.test(authorization);
 }
 
 function parseJsonObject(raw: string): Stored | undefined {
