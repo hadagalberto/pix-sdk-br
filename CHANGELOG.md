@@ -2,9 +2,14 @@
 
 All notable changes to this project are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
-[Semantic Versioning](https://semver.org/). The package is **not published**.
+[Semantic Versioning](https://semver.org/). Releases are published to npm as
+[`pix-sdk-br`](https://www.npmjs.com/package/pix-sdk-br) from version 0.2.0.
 
 ## [Unreleased]
+
+## [0.2.0] - 2026-12-18
+
+First release published to npm. Earlier versions were only installable from git.
 
 ### Independent audit
 
@@ -105,5 +110,5 @@ Improvement round of 2026-12-03. Item numbers refer to `docs/IMPROVEMENTS-2026-1
 
 ### Notes
 
-- No published npm release is planned; install from the repository or a local build.
+- Not published to npm; installable from the repository or a local build.
 - 665 tests pass locally with ≥ 90% line coverage enforced in CI.

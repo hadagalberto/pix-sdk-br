@@ -1,6 +1,6 @@
 {
   "name": "pix-sdk-br",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "PSP-agnostic, fully typed TypeScript SDK for the standard Pix API published by Banco Central do Brasil (API Pix 2.11.0-rc1).",
   "type": "module",
   "license": "MIT",
