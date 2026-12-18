@@ -1,5 +1,7 @@
 # pix-sdk-br
 
+[![npm version](https://img.shields.io/npm/v/pix-sdk-br)](https://www.npmjs.com/package/pix-sdk-br)
+
 PSP-agnostic, fully typed TypeScript SDK for the **standard Pix API published by Banco Central do Brasil**
 (the BCB's official OpenAPI "API Pix" `2.11.0-rc1`, repository [`bacen/pix-api`](https://github.com/bacen/pix-api)).
 
@@ -9,7 +11,7 @@ configuration. This project is **one SDK for all of them**, generated directly f
 
 > **Status:** pinned-spec pipeline, full code generation, the core client, webhook
 > parsing/adapters, JWS payload verification, BR Code generation and parsing **and evidence-backed
-> PSP presets** are in place. The package is not yet published to npm. The client speaks mTLS (PFX or PEM) over undici, caches OAuth2
+> PSP presets** are in place. The package is published to npm as `pix-sdk-br`. The client speaks mTLS (PFX or PEM) over undici, caches OAuth2
 > client-credentials tokens with single-flight refresh, retries idempotent calls with
 > backoff/jitter/`Retry-After`, honours timeouts/`AbortSignal`, parses RFC 7807 errors and validates
 > requests before sending. Examples under `examples/` are type-checked in CI.
@@ -18,8 +20,13 @@ configuration. This project is **one SDK for all of them**, generated directly f
 
 ## Installation
 
-Node.js **22 or newer** is required. This package is **not published** to npm, so install it from
-the repository or from a local clone:
+Node.js **22 or newer** is required. Install from npm:
+
+```bash
+npm install pix-sdk-br
+```
+
+You can also install from the repository or from a local clone:
 
 ```bash
 npm install github:hadagalberto/pix-sdk-br
@@ -31,8 +38,8 @@ npm install ../pix-sdk-br
 `dist/` from the committed sources (npm installs the build tools for that step only). The build does
 not need the OpenAPI spec. Recent npm versions list this `prepare` step under `npm install-scripts`;
 if your configuration blocks install scripts, approve it with `npm install-scripts approve pix-sdk-br`
-or install from a local clone after running `npm run build` there. Once the package is published to
-npm, `npm install pix-sdk-br` will work too.
+or install from a local clone after running `npm run build` there. The npm package ships a prebuilt
+`dist/` and needs no build step.
 
 The SDK is ESM + CJS with bundled type declarations:
 

@@ -1,5 +1,7 @@
 # pix-sdk-br
 
+[![versão no npm](https://img.shields.io/npm/v/pix-sdk-br)](https://www.npmjs.com/package/pix-sdk-br)
+
 SDK TypeScript, agnóstico de PSP e totalmente tipado para a **API padrão Pix publicada pelo Banco
 Central do Brasil** (a OpenAPI oficial "API Pix" `2.11.0-rc1`, repositório
 [`bacen/pix-api`](https://github.com/bacen/pix-api)).
@@ -10,14 +12,19 @@ mTLS. Este projeto é **um SDK para todos eles**, gerado diretamente da especifi
 
 > **Status:** pipeline de spec fixada, geração de código completa, cliente principal,
 > parsing/adapters de webhook, verificação de JWS, geração e leitura de BR Code e **presets de PSP
-> com evidência documental** estão prontos. O pacote ainda não está publicado no npm. Os exemplos em `examples/` são checados por tipo no CI.
+> com evidência documental** estão prontos. O pacote é publicado no npm como `pix-sdk-br`. Os exemplos em `examples/` são checados por tipo no CI.
 
 ---
 
 ## Instalação
 
-É necessário **Node.js 22 ou superior**. Este pacote **não é publicado** no npm; instale pelo
-repositório ou por um clone local:
+É necessário **Node.js 22 ou superior**. Instale pelo npm:
+
+```bash
+npm install pix-sdk-br
+```
+
+Também é possível instalar pelo repositório ou por um clone local:
 
 ```bash
 npm install github:hadagalberto/pix-sdk-br
@@ -30,8 +37,7 @@ npm install ../pix-sdk-br
 build não precisa da spec OpenAPI. Versões recentes do npm listam esse `prepare` em
 `npm install-scripts`; se a sua configuração bloqueia scripts de instalação, aprove com
 `npm install-scripts approve pix-sdk-br` ou instale a partir de um clone local depois de rodar
-`npm run build` nele. Quando o pacote for publicado no npm, `npm install pix-sdk-br`
-também funcionará.
+`npm run build` nele. O pacote no npm já vem com `dist/` pronto e não precisa de build.
 
 O SDK é ESM + CJS e inclui declarações de tipo:
 
