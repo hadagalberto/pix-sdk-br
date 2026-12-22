@@ -304,6 +304,8 @@ estável. Tudo isso também está em `pix-sdk-br/brcode`, sem imports do Node.js
 
 `verifyJws(jws, options)` também é exportado. Rejeita assinaturas forjadas, algoritmos inválidos,
 certificados não confiáveis/vencidos, hostname divergente e payloads malformados com `PixJwsError`.
+A checagem de hostname não aceita certificados curinga: o certificado de assinatura precisa trazer o
+próprio host esperado (ou o IP), senão a verificação falha com `HOSTNAME_MISMATCH`.
 
 ### Segurança da URL de chave do JWS
 

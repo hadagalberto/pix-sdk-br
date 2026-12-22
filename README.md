@@ -389,7 +389,9 @@ certificates, non-CA issuers (missing `cA=true`/`keyCertSign`/invalid `pathLen`)
 without `digitalSignature`, hostname mismatches and malformed payloads with a `PixJwsError`
 carrying a stable `code`. Embedded `x5c` chains have no key URL to bind to a host, so they require
 `locationUrl`/`expectedHostname` (or an explicit `skipHostnameCheck`) — otherwise verification
-fails closed.
+fails closed. The hostname check does not accept wildcard certificates: the signing certificate
+must name the expected host itself (or its IP address), or verification fails with
+`HOSTNAME_MISMATCH`.
 
 ### JWS key-URL security
 
