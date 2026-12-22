@@ -16,6 +16,9 @@ First release published to npm. Earlier versions were only installable from git.
 - `client.payload.fetch(location)` now verifies the signature and payload schema as specified.
   Use `client.payload.get(location)` to retrieve the raw JWS. Pix JWK Set verification binds the
   selected key and thumbprint to a validated certificate chain.
+- **Breaking:** the signing certificate must name the expected host exactly. Wildcard certificates
+  (`*.example.com`) no longer match a location or `expectedHostname` and fail with
+  `HOSTNAME_MISMATCH`.
 - Fixed OAuth credential encoding, token reuse and cancellation, uppercase methods for fetch
   adapters, pagination starting pages, integer bounds, and decimal rounding.
 - Hardened malformed input handling for JWS, BR Codes, validators, and problem responses. Both
