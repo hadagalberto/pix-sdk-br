@@ -7,7 +7,7 @@ All notable changes to this project are documented here. Format follows
 
 ## [Unreleased]
 
-## [0.2.0] - 2026-12-18
+## [0.2.0] - 2026-12-24
 
 First release published to npm. Earlier versions were only installable from git.
 
